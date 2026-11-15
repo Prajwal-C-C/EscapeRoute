@@ -1,15 +1,11 @@
-import groq from "@/lib/groq";
+import { getGroqClient } from "@/lib/groq";
 import { isDatabaseConnectionError } from "@/lib/database-errors";
 
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 export async function generateItinerary(prompt: string) {
-  if (!process.env.GROQ_API_KEY) {
-    throw new Error("GROQ_API_KEY is missing. Add it to frontend/.env and restart the dev server.");
-  }
-
   const model = process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
-  const response = await groq.chat.completions.create({
+  const response = await getGroqClient().chat.completions.create({
     model,
     messages: [{ role: "user", content: prompt }],
   });

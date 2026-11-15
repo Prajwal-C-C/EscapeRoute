@@ -1,17 +1,10 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth';
 import { getDatabaseFailure } from '@/lib/database-errors';
+import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
-
-// Initialize Prisma
-const pgAdapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL as string
-});
-const prisma = new PrismaClient({ adapter: pgAdapter });
 
 // ==========================================
 // GET: Fetch recent searches

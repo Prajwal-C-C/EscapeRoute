@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import Image from "next/image";
 import {
   Plus, MapPin, Calendar, Compass, Clock, ArrowRight,
   TrendingUp, Star, ChevronRight, Search
@@ -284,10 +285,13 @@ export default function DashboardContent() {
             {upcomingTrips.map(trip => (
               <div key={trip.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
                 <div className="relative h-40">
-                  <img 
-                    src={`https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400&h=300&fit=crop&auto=format`} 
+                  <Image
+                    src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400&h=300&fit=crop&auto=format"
                     alt={trip.destination_name || 'Trip'} 
-                    className="w-full h-full object-cover" 
+                    fill
+                    unoptimized
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                    className="object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                   <div className="absolute top-3 right-3">
@@ -378,11 +382,14 @@ export default function DashboardContent() {
             <div className="space-y-3">
               {displaySavedTrips.map(trip => (
                 <button key={trip.id} onClick={() => router.push(`/itinerary/${trip.id}`)} className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors text-left">
-                  <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-slate-100">
-                    <img 
-                      src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=200&h=150&fit=crop&auto=format" 
+                  <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-slate-100">
+                    <Image
+                      src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=200&h=150&fit=crop&auto=format"
                       alt={trip.destination_name || 'Trip'} 
-                      className="w-full h-full object-cover" 
+                      fill
+                      unoptimized
+                      sizes="56px"
+                      className="object-cover"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -419,7 +426,7 @@ export default function DashboardContent() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           {recommendedDestinations.map((dest) => (
             <button key={dest.name} onClick={() => router.push("/create-trip")} className="group relative rounded-2xl overflow-hidden h-48 text-left w-full">
-              <img src={dest.image} alt={dest.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+              <Image src={dest.image} alt={dest.name} fill unoptimized sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="object-cover group-hover:scale-105 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />
               <div className="absolute bottom-0 left-0 right-0 p-4">
                 <h3 className="text-white font-bold text-base">{dest.name}</h3>

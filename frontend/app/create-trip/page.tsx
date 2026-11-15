@@ -1,27 +1,19 @@
 "use client";
 
-import { Suspense, useState, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { searchGeoapifyPlaces } from "@/features/maps/providers/geoapify";
+import type { Location } from "@/features/maps/types";
 import {
   Compass, ArrowRight, ArrowLeft, Sparkles, MapPin, Calendar,
   CheckCircle2, Plane, Train, Car, Bike, Bus,
-  Clock, Edit3, Navigation, CalendarDays, 
+  Clock, Navigation, CalendarDays,
   ArrowLeftRight, CircleDot, Circle, Loader2,
-  AlertCircle, DollarSign, Users
+  AlertCircle
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface Location {
-  id: string;
-  name: string;
-  country: string;
-  state?: string;
-  city?: string;
-  lat?: number;
-  lng?: number;
-}
-
 interface TravelStyle {
   id: string;
   label: string;
@@ -31,8 +23,63 @@ interface TravelStyle {
   speedKmh?: number;
 }
 
+interface TravelEstimates {
+  distance: number | null;
+  recommendedMode: string;
+  travelTimes: Record<string, string>;
+  travelCosts: Record<string, { min: number; max: number }>;
+}
+
 type TripType = "one-way" | "round-trip";
 type Step = "trip-type" | "destination" | "details" | "style" | "review";
+
+interface SavedTripData {
+  fromLocation: Location | null;
+  toLocation: Location | null;
+  details: { startDate: string; endDate: string; duration: number; isOneDayTrip: boolean; interests: string[] } | null;
+  style: Record<string, string> | null;
+  tripType: TripType;
+}
+
+const TRIP_STORAGE_KEYS = ["fromLocation", "toLocation", "details", "style", "tripType"] as const;
+const tripStorageChangeEvent = "escaperoute-trip-storage-change";
+
+function subscribeToTripStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(tripStorageChangeEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(tripStorageChangeEvent, onChange);
+  };
+}
+
+function getTripStorageSnapshot(): string {
+  if (sessionStorage.getItem("clearTripData") === "true") return "clear";
+  return JSON.stringify(
+    Object.fromEntries(TRIP_STORAGE_KEYS.map((key) => [key, sessionStorage.getItem(key)]))
+  );
+}
+
+function getServerTripStorageSnapshot() {
+  return null;
+}
+
+function parseSavedTripData(snapshot: string): SavedTripData {
+  const saved = JSON.parse(snapshot) as Record<string, string | null>;
+  const parseValue = <T,>(key: string): T | null => {
+    const value = saved[key];
+    return value ? (JSON.parse(value) as T) : null;
+  };
+  const savedTripType = parseValue<string>("tripType");
+
+  return {
+    fromLocation: parseValue<Location>("fromLocation"),
+    toLocation: parseValue<Location>("toLocation"),
+    details: parseValue<SavedTripData["details"]>("details"),
+    style: parseValue<Record<string, string>>("style"),
+    tripType: savedTripType === "round-trip" ? "round-trip" : "one-way",
+  };
+}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const STEPS: { id: Step; label: string; icon: React.ReactNode }[] = [
@@ -59,18 +106,6 @@ function getDistanceInKm(lat1: number, lon1: number, lat2: number, lon2: number)
   const a = Math.sin(dLat/2) * Math.sin(dLat/2) + 
             Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLon/2) * Math.sin(dLon/2); 
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))); 
-}
-
-function generateUniqueKey(item: any, index: number): string {
-  const props = item.properties || {};
-  const candidates = [
-    props.place_id,
-    props.osm_id,
-    `${props.lat}_${props.lon}`,
-    `result_${index}`,
-  ];
-  const key = candidates.find(c => c !== null && c !== undefined);
-  return key ? String(key) : `fallback_${index}_${Date.now()}`;
 }
 
 // ─── Step Progress ──────────────────────────────────────────────────────────
@@ -136,27 +171,15 @@ function LocationSearch({
 
   const [suggestions, setSuggestions] = useState<Location[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(
+    Boolean(initialQuery && initialQuery.trim().length >= 2)
+  );
   const [touched, setTouched] = useState(false);
-  const [hasAutoSearched, setHasAutoSearched] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
 
-  // Auto-search if initialQuery is provided
-  useEffect(() => {
-    if (initialQuery && initialQuery.trim().length >= 2 && !hasAutoSearched) {
-      setHasAutoSearched(true);
-      // Trigger the search
-      searchLocations(initialQuery);
-      // Set the value
-      onChange(initialQuery);
-      // Show suggestions
-      setShowSuggestions(true);
-    }
-  }, [initialQuery]);
-
-  const searchLocations = async (query: string) => {
+  const searchLocations = useCallback(async (query: string) => {
     if (query.trim().length < 2) {
       setSuggestions([]);
       return;
@@ -165,49 +188,19 @@ function LocationSearch({
     setIsLoading(true);
 
     try {
-      const response = await fetch(
-        `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(
-          query
-        )}&limit=10&apiKey=${API_KEY}`
-      );
-
-      const data = await response.json();
-
-      const results: Location[] = (data.features || []).map(
-        (item: any, index: number) => {
-          const coords = item.geometry?.coordinates || [];
-          const lng = coords[0] || null;
-          const lat = coords[1] || null;
-
-          return {
-            id: generateUniqueKey(item, index),
-            name: item.properties?.formatted || item.properties?.name || query,
-            city: item.properties?.city || item.properties?.town || item.properties?.village || "",
-            state: item.properties?.state || "",
-            country: item.properties?.country || "",
-            lat: lat,
-            lng: lng,
-          };
-        }
-      );
-
-      setSuggestions(results);
+      setSuggestions(await searchGeoapifyPlaces(query, API_KEY));
     } catch (err) {
       console.error("Error fetching locations:", err);
       setSuggestions([]);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [API_KEY]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (value && !initialQuery) {
-        searchLocations(value);
-      }
-    }, 300);
+    const timer = setTimeout(() => searchLocations(value), 300);
     return () => clearTimeout(timer);
-  }, [value]);
+  }, [searchLocations, value]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -353,17 +346,11 @@ function DestinationStep({
   const [fromLocation, setFromLocation] = useState<Location | null>(initialFrom || null);
   const [toLocation, setToLocation] = useState<Location | null>(initialTo || null);
   const [fromQuery, setFromQuery] = useState(initialFrom?.name || "");
-  const [toQuery, setToQuery] = useState(initialTo?.name || "");
+  const [toQuery, setToQuery] = useState(
+    initialTo?.name ||
+      (searchQuery && searchQuery.trim().length >= 2 ? searchQuery : "")
+  );
   const [errors, setErrors] = useState<{ from?: string; to?: string }>({});
-
-  // Auto-fill destination with search query if provided
-  useEffect(() => {
-    if (searchQuery && searchQuery.trim().length >= 2 && !toQuery) {
-      setToQuery(searchQuery);
-      // Trigger search for the query
-      // The LocationSearch component will handle the search
-    }
-  }, [searchQuery]);
 
   const validate = () => {
     const newErrors: { from?: string; to?: string } = {};
@@ -435,23 +422,19 @@ function DetailsStep({ onContinue, initialDetails }: {
   const today = new Date().toISOString().split('T')[0];
   const [startDate, setStartDate] = useState(initialDetails?.startDate || today);
   const [endDate, setEndDate] = useState(initialDetails?.endDate || "");
-  const [duration, setDuration] = useState(initialDetails?.duration || 1);
   const [isOneDayTrip, setIsOneDayTrip] = useState(initialDetails?.isOneDayTrip || false);
   const [interests, setInterests] = useState<string[]>(initialDetails?.interests || []);
   const interestOptions = ["Culture & history", "Food", "Nature", "Adventure", "Shopping", "Art & museums", "Nightlife", "Relaxation"];
   const [errors, setErrors] = useState<{ startDate?: string; endDate?: string }>({});
 
-  useEffect(() => {
-    if (startDate && endDate && !isOneDayTrip) {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      const diffTime = Math.abs(end.getTime() - start.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-      setDuration(diffDays);
-    } else if (isOneDayTrip) {
-      setDuration(1);
-    }
-  }, [startDate, endDate, isOneDayTrip]);
+  const duration = isOneDayTrip
+    ? 1
+    : startDate && endDate
+      ? Math.ceil(
+          Math.abs(new Date(endDate).getTime() - new Date(startDate).getTime()) /
+            (1000 * 60 * 60 * 24)
+        ) + 1
+      : initialDetails?.duration || 1;
 
   const validate = () => {
     const newErrors: { startDate?: string; endDate?: string } = {};
@@ -493,7 +476,6 @@ function DetailsStep({ onContinue, initialDetails }: {
               setIsOneDayTrip(!isOneDayTrip); 
               if (!isOneDayTrip) {
                 setEndDate(startDate);
-                setDuration(1);
               }
             }} 
             className={`relative w-12 h-6 rounded-full transition-all ${isOneDayTrip ? "bg-[#27788e]" : "bg-slate-300"}`}
@@ -576,11 +558,7 @@ function StyleStep({
   initialTransport?: string;
 }) {
   const [transport, setTransport] = useState(initialTransport || "flight");
-  const [recommendedMode, setRecommendedMode] = useState("flight");
   const [hasUserSelectedTransport, setHasUserSelectedTransport] = useState(Boolean(initialTransport));
-  const [travelTimes, setTravelTimes] = useState<Record<string, string>>({});
-  const [travelCosts, setTravelCosts] = useState<Record<string, {min: number, max: number}>>({});
-  const [distance, setDistance] = useState<number | null>(null);
 
   const CURRENCY_MAP: Record<string, string> = {
     "USA": "$", "United States": "$", "India": "₹", "UK": "£", "United Kingdom": "£", 
@@ -589,11 +567,9 @@ function StyleStep({
   const symbol = CURRENCY_MAP[originCountry] || "$";
   const rateMultiplier = symbol === "₹" ? 83 : (symbol === "€" ? 0.9 : (symbol === "£" ? 0.8 : 1));
 
-  useEffect(() => {
+  const { distance, recommendedMode, travelTimes, travelCosts } = useMemo<TravelEstimates>(() => {
     if (origin?.lat && origin?.lng && destination?.lat && destination?.lng) {
       const dist = getDistanceInKm(origin.lat, origin.lng, destination.lat, destination.lng);
-      setDistance(dist);
-      
       const formatTime = (hours: number) => {
         const h = Math.floor(hours);
         const m = Math.round((hours - h) * 60);
@@ -602,7 +578,7 @@ function StyleStep({
 
       const times: Record<string, string> = {};
       const costs: Record<string, {min: number, max: number}> = {};
-      
+
       TRANSPORT_OPTIONS.forEach(opt => {
         const timeHours = dist / (opt.speedKmh || 100) + (opt.id === "flight" ? 2 : 0.5);
         times[opt.id] = formatTime(timeHours);
@@ -614,25 +590,18 @@ function StyleStep({
         };
       });
 
-      setTravelTimes(times);
-      setTravelCosts(costs);
-
-      // Smart recommendation based on distance
       const recommended = dist < 50 ? "bike" : dist < 200 ? "car" : dist < 600 ? "train" : "flight";
-      setRecommendedMode(recommended);
-
-      if (!hasUserSelectedTransport && !initialTransport) {
-        setTransport(recommended);
-      }
+      return { distance: dist, recommendedMode: recommended, travelTimes: times, travelCosts: costs };
     }
-  }, [origin, destination, initialTransport, hasUserSelectedTransport]);
+    return {
+      distance: null,
+      recommendedMode: "flight",
+      travelTimes: {},
+      travelCosts: {},
+    };
+  }, [origin?.lat, origin?.lng, destination?.lat, destination?.lng, rateMultiplier]);
 
-  useEffect(() => {
-    if (initialTransport) {
-      setTransport(initialTransport);
-      setHasUserSelectedTransport(true);
-    }
-  }, [initialTransport]);
+  const selectedTransport = hasUserSelectedTransport ? transport : recommendedMode;
 
   const handleTransportSelect = (mode: string) => {
     setHasUserSelectedTransport(true);
@@ -651,7 +620,7 @@ function StyleStep({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {TRANSPORT_OPTIONS.map(opt => {
-          const active = transport === opt.id;
+          const active = selectedTransport === opt.id;
           const isRecommended = recommendedMode === opt.id;
           const costs = travelCosts[opt.id];
           const time = travelTimes[opt.id];
@@ -687,7 +656,7 @@ function StyleStep({
       </div>
 
       <button 
-        onClick={() => onContinue({ transport })} 
+        onClick={() => onContinue({ transport: selectedTransport })}
         className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white font-semibold shadow-lg hover:shadow-xl transition-all"
       >
         Continue <ArrowRight className="w-4 h-4" />
@@ -780,65 +749,67 @@ function GeneratingScreen() {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 function CreateTripPageContent() {
-  const [step, setStep] = useState<Step>("trip-type");
-  const [tripType, setTripType] = useState<TripType>("one-way");
-  const [fromLocation, setFromLocation] = useState<Location | null>(null);
-  const [toLocation, setToLocation] = useState<Location | null>(null);
-  const [details, setDetails] = useState<{ startDate: string; endDate: string; duration: number; isOneDayTrip: boolean; interests: string[] } | null>(null);
-  const [style, setStyle] = useState<Record<string, string> | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isFirstLoad, setIsFirstLoad] = useState(true);
-  const router = useRouter();
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get('search');
+  const savedSnapshot = useSyncExternalStore(
+    subscribeToTripStorage,
+    getTripStorageSnapshot,
+    getServerTripStorageSnapshot
+  );
 
-  // ─── Load saved data from sessionStorage only on first load ──────────────────
   useEffect(() => {
-    if (isFirstLoad) {
-      // Check if we should clear data (if coming from navigation)
-      const shouldClear = sessionStorage.getItem('clearTripData');
-      if (shouldClear === 'true') {
-        sessionStorage.removeItem('clearTripData');
-        const keysToRemove = ['fromLocation', 'toLocation', 'details', 'style', 'tripType'];
-        keysToRemove.forEach(key => sessionStorage.removeItem(key));
-        setIsFirstLoad(false);
-        return;
-      }
-
-      const savedFrom = sessionStorage.getItem('fromLocation');
-      const savedTo = sessionStorage.getItem('toLocation');
-      const savedDetails = sessionStorage.getItem('details');
-      const savedStyle = sessionStorage.getItem('style');
-      const savedTripType = sessionStorage.getItem('tripType');
-      
-      if (savedFrom) setFromLocation(JSON.parse(savedFrom));
-      if (savedTo) setToLocation(JSON.parse(savedTo));
-      if (savedDetails) setDetails(JSON.parse(savedDetails));
-      if (savedStyle) setStyle(JSON.parse(savedStyle));
-      if (savedTripType) setTripType(savedTripType as TripType);
-      
-      setIsFirstLoad(false);
+    if (savedSnapshot === "clear") {
+      sessionStorage.removeItem("clearTripData");
+      TRIP_STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+      window.dispatchEvent(new Event(tripStorageChangeEvent));
     }
-  }, [isFirstLoad]);
+  }, [savedSnapshot]);
 
-  // ─── Auto-advance to destination step if search query exists ──────────────
+  if (!savedSnapshot || savedSnapshot === "clear") {
+    return <div className="min-h-screen bg-[#f8fafb] p-4 md:p-6"><div className="max-w-3xl mx-auto text-center py-20 text-slate-500">Loading trip builder...</div></div>;
+  }
+
+  let initialData: SavedTripData;
+  try {
+    initialData = parseSavedTripData(savedSnapshot);
+  } catch {
+    initialData = {
+      fromLocation: null,
+      toLocation: null,
+      details: null,
+      style: null,
+      tripType: "one-way",
+    };
+  }
+
+  return <CreateTripWizard initialData={initialData} searchQuery={searchQuery} />;
+}
+
+function CreateTripWizard({
+  initialData,
+  searchQuery,
+}: {
+  initialData: SavedTripData;
+  searchQuery: string | null;
+}) {
+  const [step, setStep] = useState<Step>(
+    searchQuery && searchQuery.trim().length >= 2 ? "destination" : "trip-type"
+  );
+  const [tripType, setTripType] = useState<TripType>(initialData.tripType);
+  const [fromLocation, setFromLocation] = useState<Location | null>(initialData.fromLocation);
+  const [toLocation, setToLocation] = useState<Location | null>(initialData.toLocation);
+  const [details, setDetails] = useState<SavedTripData["details"]>(initialData.details);
+  const [style, setStyle] = useState<Record<string, string> | null>(initialData.style);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const router = useRouter();
+
   useEffect(() => {
-    if (searchQuery && searchQuery.trim().length >= 2 && step === "trip-type") {
-      // If there's a search query, auto-advance to destination step
-      setStep("destination");
-    }
-  }, [searchQuery]);
-
-  // ─── Save data to sessionStorage ──────────────────────────────────────────
-  useEffect(() => {
-    if (!isFirstLoad) {
-      if (fromLocation) sessionStorage.setItem('fromLocation', JSON.stringify(fromLocation));
-      if (toLocation) sessionStorage.setItem('toLocation', JSON.stringify(toLocation));
-      if (details) sessionStorage.setItem('details', JSON.stringify(details));
-      if (style) sessionStorage.setItem('style', JSON.stringify(style));
-      if (tripType) sessionStorage.setItem('tripType', tripType);
-    }
-  }, [fromLocation, toLocation, details, style, tripType, isFirstLoad]);
+    if (fromLocation) sessionStorage.setItem('fromLocation', JSON.stringify(fromLocation));
+    if (toLocation) sessionStorage.setItem('toLocation', JSON.stringify(toLocation));
+    if (details) sessionStorage.setItem('details', JSON.stringify(details));
+    if (style) sessionStorage.setItem('style', JSON.stringify(style));
+    if (tripType) sessionStorage.setItem('tripType', tripType);
+  }, [fromLocation, toLocation, details, style, tripType]);
 
   const handleContinue = () => {
     const steps: Step[] = ["trip-type", "destination", "details", "style", "review"];

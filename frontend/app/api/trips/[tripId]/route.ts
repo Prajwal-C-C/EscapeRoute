@@ -1,18 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from '@prisma/adapter-pg';
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth";
-
-let prisma: PrismaClient;
-try {
-  const adapter = new PrismaPg({
-    connectionString: process.env.DATABASE_URL as string
-  });
-  prisma = new PrismaClient({ adapter });
-} catch {
-  prisma = new PrismaClient();
-}
+import { prisma } from "@/lib/prisma";
+import { deleteTripForUser } from "@/features/trips/server/delete-trip";
 
 // ==========================================
 // GET: Fetch a single trip securely
@@ -63,34 +53,11 @@ export async function DELETE(
 
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const resolvedParams = await context.params;
-    const tripId = resolvedParams.tripId;
-
-    // 1. Verify the trip exists and belongs to the user
-    const existingTrip = await prisma.trips.findFirst({
-      where: { 
-        id: tripId,
-        user_id: userId // Ownership security check
-      },
-    });
-
-    if (!existingTrip) {
+    const { tripId } = await context.params;
+    const deleted = await deleteTripForUser(userId, tripId);
+    if (!deleted) {
       return NextResponse.json({ error: "Trip not found or unauthorized" }, { status: 404 });
     }
-
-    // 2. Delete related child records first to prevent foreign key errors
-    await prisma.itineraries.deleteMany({
-      where: { trip_id: tripId },
-    });
-    
-    await prisma.ai_recommendations.deleteMany({
-      where: { trip_id: tripId },
-    });
-
-    // 3. Finally, safely delete the parent trip
-    await prisma.trips.delete({
-      where: { id: tripId },
-    });
 
     return NextResponse.json(
       { success: true, message: "Trip deleted successfully" }, 

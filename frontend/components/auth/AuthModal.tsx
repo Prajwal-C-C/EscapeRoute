@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
@@ -14,6 +14,15 @@ interface AuthModalProps {
   isLogin: boolean;
   onClose: () => void;
   onToggleMode: () => void;
+}
+
+type PasswordResetStep = "account" | "otp" | "password";
+
+interface PasswordResetResponse {
+  error?: string;
+  challengeId?: string;
+  resetToken?: string;
+  retryAfterSeconds?: number;
 }
 
 const authErrorMessages: Record<string, string> = {
@@ -31,10 +40,139 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState("");
+  const [authSuccess, setAuthSuccess] = useState("");
+  const [resetStep, setResetStep] = useState<PasswordResetStep | null>(null);
+  const [resetChallengeId, setResetChallengeId] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [resendCountdown, setResendCountdown] = useState(0);
   const oauthError = searchParams.get("error");
   const displayedAuthError = authError || (oauthError
     ? authErrorMessages[oauthError] || "Sign-in could not be completed. Please try again."
     : "");
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = window.setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCountdown]);
+
+  const beginPasswordReset = () => {
+    setAuthError("");
+    setAuthSuccess("");
+    setResetStep("account");
+  };
+
+  const handleResetAccount = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsLoading(true);
+    setAuthError("");
+    try {
+      const formData = new FormData(event.currentTarget);
+      const response = await fetch("/api/auth/password-reset/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: String(formData.get("username") ?? ""),
+          email: String(formData.get("email") ?? ""),
+        }),
+      });
+      const data = (await response.json()) as PasswordResetResponse;
+      if (!response.ok || !data.challengeId) {
+        setAuthError(data.error || "We couldn't verify that username and email combination.");
+        return;
+      }
+      setResetChallengeId(data.challengeId);
+      setResendCountdown(60);
+      setResetStep("otp");
+    } catch {
+      setAuthError("We couldn't start password reset. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyResetOtp = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsLoading(true);
+    setAuthError("");
+    try {
+      const formData = new FormData(event.currentTarget);
+      const response = await fetch("/api/auth/password-reset/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: resetChallengeId,
+          otp: String(formData.get("otp") ?? ""),
+        }),
+      });
+      const data = (await response.json()) as PasswordResetResponse;
+      if (!response.ok || !data.resetToken) {
+        setAuthError(data.error || "That code is incorrect or expired.");
+        return;
+      }
+      setResetToken(data.resetToken);
+      setResetStep("password");
+    } catch {
+      setAuthError("We couldn't verify that code. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendResetOtp = async () => {
+    setIsLoading(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/auth/password-reset/resend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId: resetChallengeId }),
+      });
+      const data = (await response.json()) as PasswordResetResponse;
+      if (!response.ok) {
+        if (data.retryAfterSeconds) setResendCountdown(data.retryAfterSeconds);
+        setAuthError(data.error || "We couldn't resend the code. Please try again.");
+        return;
+      }
+      setResendCountdown(60);
+    } catch {
+      setAuthError("We couldn't resend the code. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCompletePasswordReset = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsLoading(true);
+    setAuthError("");
+    try {
+      const formData = new FormData(event.currentTarget);
+      const response = await fetch("/api/auth/password-reset/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: resetChallengeId,
+          resetToken,
+          password: String(formData.get("newPassword") ?? ""),
+          confirmPassword: String(formData.get("confirmPassword") ?? ""),
+        }),
+      });
+      const data = (await response.json()) as PasswordResetResponse;
+      if (!response.ok) {
+        setAuthError(data.error || "We couldn't update your password. Please try again.");
+        return;
+      }
+      setResetStep(null);
+      setResetChallengeId("");
+      setResetToken("");
+      setAuthSuccess("Password updated. Sign in with your new password.");
+    } catch {
+      setAuthError("We couldn't update your password. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     setIsLoading(true);
@@ -53,6 +191,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
     e.preventDefault();
     setIsLoading(true);
     setAuthError("");
+    setAuthSuccess("");
 
     try {
       const formData = new FormData(e.currentTarget);
@@ -139,13 +278,143 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           </motion.div>
           
           <h2 className="text-xl font-bold text-slate-900 mb-1">
-            {isLogin ? "Welcome back" : "Create account"}
+            {resetStep ? "Reset your password" : isLogin ? "Welcome back" : "Create account"}
           </h2>
           <p className="text-slate-500 text-xs">
-            {isLogin ? "Sign in to continue your journey" : "Start planning your next adventure"}
+            {resetStep
+              ? "Verify your account to choose a new password"
+              : isLogin
+                ? "Sign in to continue your journey"
+                : "Start planning your next adventure"}
           </p>
         </div>
 
+        {resetStep ? (
+          <div>
+            {displayedAuthError && (
+              <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                {displayedAuthError}
+              </p>
+            )}
+            {resetStep === "account" && (
+              <form onSubmit={handleResetAccount} className="space-y-3">
+                <div>
+                  <label htmlFor="reset-username" className="mb-1 block text-xs font-semibold text-slate-700">Username</label>
+                  <input
+                    id="reset-username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="auth-input w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    required
+                    minLength={3}
+                    maxLength={100}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="reset-email" className="mb-1 block text-xs font-semibold text-slate-700">Email address</label>
+                  <input
+                    id="reset-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="auth-input w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {isLoading ? "Sending code..." : "Send verification code"}
+                </button>
+              </form>
+            )}
+            {resetStep === "otp" && (
+              <form onSubmit={handleVerifyResetOtp} className="space-y-3">
+                <label htmlFor="reset-otp" className="mb-1 block text-xs font-semibold text-slate-700">4-digit verification code</label>
+                <input
+                  id="reset-otp"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  className="auth-input w-full rounded-lg border border-slate-200 px-3 py-2 text-center text-lg tracking-[0.4em]"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {isLoading ? "Verifying..." : "Verify code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResendResetOtp}
+                  disabled={isLoading || resendCountdown > 0}
+                  className="w-full py-1 text-sm font-medium text-blue-600 disabled:text-slate-400"
+                >
+                  {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : "Resend code"}
+                </button>
+              </form>
+            )}
+            {resetStep === "password" && (
+              <form onSubmit={handleCompletePasswordReset} className="space-y-3">
+                <div>
+                  <label htmlFor="reset-new-password" className="mb-1 block text-xs font-semibold text-slate-700">New password</label>
+                  <input
+                    id="reset-new-password"
+                    name="newPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    className="auth-input w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="reset-confirm-password" className="mb-1 block text-xs font-semibold text-slate-700">Confirm new password</label>
+                  <input
+                    id="reset-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    className="auth-input w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <p className="text-xs text-slate-500">Use at least 8 characters, including a letter and a number.</p>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {isLoading ? "Updating password..." : "Update password"}
+                </button>
+              </form>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setResetStep(null);
+                setAuthError("");
+              }}
+              className="mt-3 w-full py-2 text-sm text-slate-600 hover:text-slate-900"
+            >
+              Back to Sign In
+            </button>
+          </div>
+        ) : (
+          <>
         <div className="flex gap-2 mb-4">
           <button 
             onClick={handleGoogleLogin}
@@ -163,6 +432,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           
         </div>
         {displayedAuthError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{displayedAuthError}</p>}
+        {authSuccess && <p role="status" className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{authSuccess}</p>}
 
         <div className="relative my-4">
           <div className="absolute inset-0 flex items-center">
@@ -186,7 +456,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
                   type="text"
                   placeholder="Sarah Kim"
                   autoComplete="name"
-                  className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
+                  className="auth-input w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm"
                   required
                 />
               </div>
@@ -207,7 +477,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
                   maxLength={32}
                   pattern="[A-Za-z0-9._-]{3,32}"
                   title="Use 3–32 letters, numbers, periods, underscores, or hyphens."
-                  className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="auth-input w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm"
                   required
                 />
               </div>
@@ -229,7 +499,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
                 autoComplete={isLogin ? "username" : "email"}
                 autoCapitalize="none"
                 spellCheck={false}
-                className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
+                className="auth-input w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm"
                 required
               />
             </div>
@@ -246,7 +516,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
                 placeholder="••••••••"
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 minLength={isLogin ? undefined : 8}
-                className="w-full pl-9 pr-9 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
+                className="auth-input w-full pl-9 pr-9 py-2 border border-slate-200 rounded-lg text-sm"
                 required
               />
               <button
@@ -271,7 +541,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
               <span className="text-xs text-slate-600 select-none cursor-pointer">Remember me</span>
             </button>
             {isLogin && (
-              <button type="button" className="text-xs text-blue-600 hover:underline">Forgot password?</button>
+              <button type="button" onClick={beginPasswordReset} className="text-xs text-blue-600 hover:underline">Forgot password?</button>
             )}
           </div>
 
@@ -308,6 +578,8 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
             {isLogin ? "Sign up" : "Sign in"}
           </button>
         </p>
+          </>
+        )}
       </div>
     </div>
   );

@@ -1,24 +1,10 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/app/api/auth/[...nextauth]/auth';
 import { getDatabaseFailure } from '@/lib/database-errors';
+import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
-
-// Initialize Prisma
-let prisma: PrismaClient;
-
-try {
-  const adapter = new PrismaPg({
-    connectionString: process.env.DATABASE_URL as string
-  });
-  prisma = new PrismaClient({ adapter });
-} catch (error) {
-  console.error("❌ Failed to initialize Prisma with adapter:", error);
-  prisma = new PrismaClient();
-}
 
 export async function GET() {
   try {

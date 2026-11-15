@@ -1,13 +1,40 @@
 import { NextResponse } from "next/server";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { parseRegistrationInput } from "@/lib/auth/registration";
+import { prisma } from "@/lib/prisma";
 
-const pgAdapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL as string
-});
-const prisma = new PrismaClient({ adapter: pgAdapter });
+function isDatabaseUnavailable(error: unknown): boolean {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    ["P1001", "P1002", "P1008"].includes(error.code)
+  ) {
+    return true;
+  }
+
+  if (
+    error instanceof Prisma.PrismaClientInitializationError &&
+    ["P1001", "P1002"].includes(error.errorCode ?? "")
+  ) {
+    return true;
+  }
+
+  let currentError = error;
+  for (let depth = 0; depth < 3 && currentError instanceof Error; depth += 1) {
+    if (
+      "code" in currentError &&
+      typeof currentError.code === "string" &&
+      ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"].includes(
+        currentError.code
+      )
+    ) {
+      return true;
+    }
+    currentError = "cause" in currentError ? currentError.cause : undefined;
+  }
+
+  return false;
+}
 
 export async function POST(req: Request) {
   try {
@@ -53,6 +80,14 @@ export async function POST(req: Request) {
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return NextResponse.json({ error: "An account with this email or username already exists." }, { status: 409 });
+    }
+
+    if (isDatabaseUnavailable(error)) {
+      console.error("REGISTER_DATABASE_UNAVAILABLE:", error instanceof Error ? error.name : "UnknownError");
+      return NextResponse.json(
+        { error: "Registration is temporarily unavailable because the database cannot be reached. Please try again later." },
+        { status: 503 }
+      );
     }
 
     console.error("REGISTER_API_CRASH:", error);

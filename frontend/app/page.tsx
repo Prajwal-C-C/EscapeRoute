@@ -240,7 +240,7 @@ function LandingContent() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {destinations.map((destination) => (
               <button key={destination.name} onClick={() => { setSearch(destination.name); openAuthModal("signup"); }} className="group relative h-64 overflow-hidden rounded-2xl text-left">
-                <img src={destination.image} alt={`${destination.name}, ${destination.country}`} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <Image src={destination.image} alt={`${destination.name}, ${destination.country}`} fill unoptimized sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="object-cover transition-transform duration-500 group-hover:scale-105" />
                 <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
                 <span className="absolute bottom-5 left-5 right-5 flex items-end justify-between text-white">
                   <span><span className="block text-xl font-bold">{destination.name}</span><span className="text-sm text-white/80">{destination.country}</span></span>
@@ -260,7 +260,7 @@ function LandingContent() {
               <article key={testimonial.name} className="rounded-2xl border border-white/10 bg-white/5 p-6">
                 <div className="mb-4 flex gap-1 text-amber-400">{Array.from({ length: 5 }, (_, i) => <Star key={i} className="h-4 w-4 fill-current" />)}</div>
                 <p className="leading-7 text-slate-100">“{testimonial.text}”</p>
-                <div className="mt-6 flex items-center gap-3"><img src={testimonial.avatar} alt="" className="h-11 w-11 rounded-full object-cover" /><div><p className="font-bold">{testimonial.name}</p><p className="text-sm text-slate-300">{testimonial.role}</p></div></div>
+                <div className="mt-6 flex items-center gap-3"><Image src={testimonial.avatar} alt="" width={44} height={44} unoptimized className="h-11 w-11 rounded-full object-cover" /><div><p className="font-bold">{testimonial.name}</p><p className="text-sm text-slate-300">{testimonial.role}</p></div></div>
               </article>
             ))}
           </div>

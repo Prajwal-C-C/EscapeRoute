@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin } from "lucide-react";
-import { FaFacebook as Facebook, FaInstagram as Instagram, FaLinkedin as Linkedin, FaTwitter as Twitter } from "react-icons/fa";
+import { FaFacebook as Facebook, FaInstagram as Instagram, FaLinkedin as Linkedin } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 const footerLinks = {
   Product: ["Features", "Pricing", "Integrations", "Changelog"],

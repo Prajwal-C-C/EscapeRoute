@@ -225,6 +225,7 @@ model User {
   search_history   search_history[]
   trips            trips[]
   user_preferences user_preferences[]
+  passwordResetOtps PasswordResetOtp[]
 
   @@map("users")
 }
@@ -270,4 +271,32 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+model PasswordResetOtp {
+  id                    String    @id @default(cuid())
+  userId                String    @db.Uuid
+  otpHash               String    @db.VarChar(64)
+  resetTokenHash        String?   @db.VarChar(64)
+  attempts              Int       @default(0)
+  resendCount           Int       @default(0)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  lastSentAt            DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt             DateTime  @db.Timestamptz(6)
+  verifiedAt            DateTime? @db.Timestamptz(6)
+  resetTokenExpiresAt   DateTime? @db.Timestamptz(6)
+  usedAt                DateTime? @db.Timestamptz(6)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_otps")
+}
+
+model PasswordResetRateLimit {
+  key            String   @id @db.VarChar(64)
+  attempts       Int      @default(1)
+  windowStartedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([windowStartedAt])
+  @@map("password_reset_rate_limits")
 }

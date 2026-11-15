@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EscapeRoute frontend
 
-## Getting Started
+The EscapeRoute frontend is a Next.js App Router application that provides
+authentication, trip planning, dashboards, maps, discovery, and itinerary
+views. It uses NextAuth.js v4, Prisma 7 with the PostgreSQL adapter, and
+TypeScript.
 
-First, run the development server:
+## Requirements
 
-```bash
+- Node.js LTS and npm
+- PostgreSQL/Neon database configured through `DATABASE_URL`
+- `NEXTAUTH_SECRET` and `NEXTAUTH_URL`
+- Optional integrations: Google OAuth, Groq itinerary generation, Geoapify
+  place search/geocoding, and Resend password-reset email
+
+Copy your local settings into `frontend/.env.local`; never commit environment
+files or print secret values. Variable names currently used by the app include
+`DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GROQ_API_KEY`, `GROQ_MODEL`, `GEOAPIFY_API_KEY`,
+`NEXT_PUBLIC_GEOAPIFY_API_KEY`, `RESEND_API_KEY`, and `EMAIL_FROM`.
+
+## Development
+
+```powershell
+npm install
+npx prisma generate
+npx prisma migrate deploy
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run dev` starts the app at `http://localhost:3001`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Validation
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```powershell
+npm test
+npm run lint
+npx tsc --noEmit
+npx prisma validate
+npx prisma generate
+npm run build
+```
 
-## Learn More
+Vitest is used for the existing unit and API-handler tests.
 
-To learn more about Next.js, take a look at the following resources:
+## Password reset email
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Password reset codes are sent through the Resend API. Configure these
+server-only settings in `.env.local` and in the deployment environment:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```env
+RESEND_API_KEY=re_...
+EMAIL_FROM="EscapeRoute <no-reply@your-verified-domain.com>"
+```
 
-## Deploy on Vercel
+Create a Resend API key at [resend.com/api-keys](https://resend.com/api-keys).
+Add and verify a sender domain at
+[resend.com/domains](https://resend.com/domains), then publish the DNS records
+Resend provides. `EMAIL_FROM` must use a verified sender (or an address Resend
+allows for testing). Restart the server after changing environment settings.
+Do not use a `NEXT_PUBLIC_` prefix for either variable.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Apply the reset tables using `npx prisma migrate deploy` from this directory
+before enabling the reset flow.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Production deployment
+
+Deploy using a Next.js-compatible host. Set environment variables in the host's
+secret configuration, configure OAuth callback URLs and verified email sender
+domains, and apply Prisma migrations before serving traffic. Build with
+`npm run build` and start with `npm run start`.

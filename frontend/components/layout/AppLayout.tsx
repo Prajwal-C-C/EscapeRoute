@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
 import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard, Map, Bookmark, Settings, Plus,
@@ -9,10 +11,24 @@ import {
   ArrowRight
 } from "lucide-react";
 
-interface SearchHistory {
-  id: string;
-  search_query: string;
-  searched_at: string;
+const notificationReadKey = "escaperoute-trip-notification-read";
+const notificationReadEvent = "escaperoute-notification-read";
+
+function subscribeToNotificationRead(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(notificationReadEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(notificationReadEvent, onChange);
+  };
+}
+
+function getNotificationReadSnapshot() {
+  return window.localStorage.getItem(notificationReadKey) === "true";
+}
+
+function getServerNotificationReadSnapshot() {
+  return false;
 }
 
 const navItems = [
@@ -29,24 +45,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationRead = useSyncExternalStore(
+    subscribeToNotificationRead,
+    getNotificationReadSnapshot,
+    getServerNotificationReadSnapshot
+  );
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchHistory, setSearchHistory] = useState<SearchHistory[]>([]);
-  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
   const isCollapsed = !sidebarOpen;
 
-  const userName = session?.user?.name || "Traveler";
-  const userEmail = session?.user?.email || "traveler@example.com";
+  const username = status === "loading"
+    ? "Loading profile..."
+    : session?.user?.username || "Traveler";
+  const userEmail = session?.user?.email || "";
 
-  const userInitials = session?.user?.name
-    ? session.user.name
+  const initialsSource = session?.user?.username;
+  const userInitials = initialsSource
+    ? initialsSource
         .split(" ")
         .map((part) => part[0])
         .join("")
         .slice(0, 2)
         .toUpperCase()
-    : "TR";
+    : status === "loading" ? "…" : "TR";
 
   // Close sidebar on route change (mobile)
   useEffect(() => {
@@ -60,13 +83,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   // Close profile dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (profileOpen && !(event.target as Element).closest('.profile-dropdown')) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (profileOpen && !target.closest(".profile-dropdown")) {
         setProfileOpen(false);
+      }
+      if (notificationsOpen && !target.closest(".notification-popover")) {
+        setNotificationsOpen(false);
       }
     };
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
-  }, [profileOpen]);
+  }, [profileOpen, notificationsOpen]);
+
+  const markNotificationRead = () => {
+    window.localStorage.setItem(notificationReadKey, "true");
+    window.dispatchEvent(new Event(notificationReadEvent));
+  };
 
   // Prevent body scroll when sidebar is open on mobile
   useEffect(() => {
@@ -108,7 +141,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       >
         {/* Logo */}
         <div className={`flex items-center gap-2.5 h-16 border-b border-slate-100 ${isCollapsed ? 'px-0 lg:justify-center' : 'px-5'}`}>
-          <img src="/images/logo-removebg-preview.png" alt="EscapeRoute" className="w-8 h-8 object-contain flex-shrink-0" />
+          <div className="relative h-8 w-8 flex-shrink-0">
+            <Image src="/images/logo-removebg-preview.png" alt="EscapeRoute" fill sizes="32px" className="object-contain" />
+          </div>
           <span className={`text-lg font-bold text-slate-900 whitespace-nowrap ${isCollapsed ? 'lg:hidden' : 'block'}`}>
             EscapeRoute
           </span>
@@ -160,8 +195,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className={`flex-1 min-w-0 ${isCollapsed ? 'lg:hidden' : 'flex flex-col'}`}>
-              <div className="text-slate-900 truncate font-semibold text-sm">{userName}</div>
-              <div className="text-slate-400 truncate text-xs">{userEmail}</div>
+              <div className="text-slate-900 truncate font-semibold text-sm">{username}</div>
+              {userEmail && <div className="text-slate-400 truncate text-xs">{userEmail}</div>}
             </div>
 
             <button
@@ -210,10 +245,48 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <Plus className="w-4 h-4" /> New Trip
             </button>
 
-            <button type="button" className="relative p-2 rounded-xl hover:bg-slate-100 transition-colors">
-              <Bell className="w-5 h-5 text-slate-600" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-orange-500" />
-            </button>
+            <div className="relative notification-popover">
+              <button
+                type="button"
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setNotificationsOpen((open) => !open);
+                }}
+                className="relative p-2 rounded-xl hover:bg-slate-100 transition-colors"
+              >
+                <Bell className="w-5 h-5 text-slate-600" />
+                {!notificationRead && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-orange-500" />}
+              </button>
+              {notificationsOpen && (
+                <div className="absolute right-0 top-full mt-2 w-72 rounded-xl border border-slate-100 bg-white p-4 shadow-xl z-50">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-slate-900">Notifications</h2>
+                    {!notificationRead && (
+                      <button
+                        type="button"
+                        onClick={markNotificationRead}
+                        className="text-xs font-medium text-blue-600 hover:underline"
+                      >
+                        Mark as read
+                      </button>
+                    )}
+                  </div>
+                  <p className="mb-3 text-sm text-slate-700">Create your new trip!</p>
+                  <Link
+                    href="/create-trip"
+                    onClick={() => {
+                      markNotificationRead();
+                      setNotificationsOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    New Trip <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+            </div>
 
             <div className="relative profile-dropdown">
               <button

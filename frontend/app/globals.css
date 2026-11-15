@@ -89,6 +89,38 @@
   }
 }
 
+.auth-input {
+  color: #0f172a;
+  background-color: #fff;
+  caret-color: #2563eb;
+  -webkit-text-fill-color: #0f172a;
+}
+
+.auth-input::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+  -webkit-text-fill-color: #94a3b8;
+}
+
+.auth-input:focus {
+  border-color: #3b82f6;
+  outline: none;
+  box-shadow: 0 0 0 2px #dbeafe;
+}
+
+.auth-input:autofill,
+.auth-input:-webkit-autofill,
+.auth-input:-webkit-autofill:hover {
+  color: #0f172a;
+  caret-color: #2563eb;
+  -webkit-text-fill-color: #0f172a;
+  box-shadow: 0 0 0 1000px #fff inset;
+}
+
+.auth-input:-webkit-autofill:focus {
+  box-shadow: 0 0 0 1000px #fff inset, 0 0 0 2px #dbeafe;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
