@@ -1,0 +1,179 @@
+{
+  "planHash": "edcd8c8d3358f7e17a8d0fe2260e5e45d6f7ee50830ef3eaee1175d08c4a0518",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-11-01T14:55:07.8144487Z",
+  "retryCount": 2,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "tsc-no-emit",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 11455
+      },
+      {
+        "name": "auth-lint",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 16145
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E frontend@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n\u001B[1m\u001B[46m RUN \u001B[49m\u001B[22m \u001B[36mv3.2.7 \u001B[39m\u001B[90mC:/Users/DELL/Desktop/EscapeRoute/frontend\u001B[39m\r\n\r\n \u001B[32m\u2713\u001B[39m lib/auth/registration.test.ts \u001B[2m(\u001B[22m\u001B[2m4 tests\u001B[22m\u001B[2m)\u001B[22m\u001B[32m 7\u001B[2mms\u001B[22m\u001B[39m\r\n\r\n\u001B[2m Test Files \u001B[22m \u001B[1m\u001B[32m1 passed\u001B[39m\u001B[22m\u001B[90m (1)\u001B[39m\r\n\u001B[2m      Tests \u001B[22m \u001B[1m\u001B[32m4 passed\u001B[39m\u001B[22m\u001B[90m (4)\u001B[39m\r\n\u001B[2m   Start at \u001B[22m 20:24:19\r\n\u001B[2m   Duration \u001B[22m 3.18s\u001B[2m (transform 1.46s, setup 0ms, collect 1.31s, tests 7ms, environment 0ms, prepare 1.00s)\u001B[22m\r\n\r\n",
+        "durationMs": 5279,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 4,
+          "testsPassed": 4,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E frontend@0.1.0 build\r\n\u003E next build\r\n\r\n\u25B2 Next.js 16.2.7 (Turbopack)\r\n- Environments: .env\r\n\r\n  Creating an optimized production build ...\r\n\u2713 Compiled successfully in 17.2s\r\n  Running TypeScript ...\r\n  Finished TypeScript in 18.0s ...\r\n  Collecting page data using 3 workers ...\r\n  Generating static pages using 3 workers (0/22) ...\r\n  Generating static pages using 3 workers (5/22) \r\n  Generating static pages using 3 workers (10/22) \r\n  Generating static pages using 3 workers (16/22) \r\n\u2713 Generating static pages using 3 workers (22/22) in 1631ms\r\n  Finalizing page optimization ...\r\n\r\nRoute (app)\r\n\u250C \u25CB /\r\n\u251C \u25CB /_not-found\r\n\u251C \u25CB /analytics\r\n\u251C \u0192 /api/auth/[...nextauth]\r\n\u251C \u0192 /api/auth/register\r\n\u251C \u0192 /api/dashboard/stats\r\n\u251C \u0192 /api/search-history\r\n\u251C \u0192 /api/test-groq\r\n\u251C \u0192 /api/trips\r\n\u251C \u0192 /api/trips/[tripId]\r\n\u251C \u25CB /community\r\n\u251C \u25CB /create-trip\r\n\u251C \u0192 /dashboard\r\n\u251C \u25CB /discover\r\n\u251C \u25CB /explore\r\n\u251C \u25CB /itineraries\r\n\u251C \u0192 /itinerary/[id]\r\n\u251C \u25CB /login\r\n\u251C \u25CB /maps\r\n\u251C \u25CB /restaurants\r\n\u251C \u25CB /saved\r\n\u251C \u25CB /saved-places\r\n\u251C \u25CB /saved-trips\r\n\u251C \u25CB /settings\r\n\u251C \u25CB /signup\r\n\u2514 \u25CB /trips\r\n\r\n\r\n\u0192 Proxy (Middleware)\r\n\r\n\u25CB  (Static)   prerendered as static content\r\n\u0192  (Dynamic)  server-rendered on demand\r\n\r\n",
+        "durationMs": 44684
+      },
+      {
+        "name": "production-home-serves",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022preload\u0022 href=\u0022/_next/static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2\u0022 as=\u0022font\u0022 crossorigin=\u0022\u0022 type=\u0022font/woff2\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/2oleu0e35h4hh.css\u0022 data-precedence=\u0022next\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/0-agnxua7ncks.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/27jktro2p5rq9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/0fqggkrtpbgtb.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/11oof8oxnxiv9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-1jhyn3ufi5r0c.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/29pz8kle0znj4.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/2228ow89um_7z.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/3_88m56fm4m1r.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1i5wf6fxmyesc.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1xc9t974nxq5l.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cmeta name=\u0022next-size-adjust\u0022 content=\u0022\u0022/\u003E\u003Ctitle\u003EEscapeRoute - AI Travel Planner\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Plan smarter. Travel better.\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.2vob68tjqpejf.ico\u0022 sizes=\u0022256x256\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/0cz1d0mv5g_q7.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022inter_5972bc34-module__OU16Qa__className\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--$!--\u003E\u003Ctemplate data-dgst=\u0022BAILOUT_TO_CLIENT_SIDE_RENDERING\u0022\u003E\u003C/template\u003E\u003C!--/$--\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003Cscript src=\u0022/_next/static/chunks/0-agnxua7ncks.js\u0022 id=\u0022_R_\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript\u003E(self.__next_f=self.__next_f||[]).push([0])\u003C/script\u003E\u003Cscript\u003Eself.__next_f.push([1,\u00221:\\\u0022$Sreact.fragment\\\u0022\\n2:I[11414,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022Providers\\\u0022]\\n3:I[39756,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022]\\n4:I[37457,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022]\\n5:I[47257,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022ClientPageRoot\\\u0022]\\n6:I[31713,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022,\\\u0022/_next/static/chunks/3_88m56fm4m1r.js\\\u0022,\\\u0022/_next/static/chunks/1i5wf6fxmyesc.js\\\u0022,\\\u0022/_next/static/chunks/1xc9t974nxq5l.js\\\u0022],\\\u0022default\\\u0022]\\n9:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022OutletBoundary\\\u0022]\\na:\\\u0022$Sreact.suspense\\\u0022\\nc:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022ViewportBoundary\\\u0022]\\ne:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022MetadataBoundary\\\u0022]\\n10:I[68027,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022,1]\\n:HL[\\\u0022/_next/static/chunks/2oleu0e35h4hh.css\\\u0022,\\\u0022style\\\u0022]\\n:HL[\\\u0022/_next/static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2\\\u0022,\\\u0022font\\\u0022,{\\\u0022crossOrigin\\\u0022:\\\u0022\\\u0022,\\\u0022type\\\u0022:\\\u0022font/woff2\\\u0022}]\\n\u0022])\u003C/script\u003E\u003Cscript\u003Eself.__next_f.push([1,\u00220:{\\\u0022P\\\u0022:null,\\\u0022c\\\u0022:[\\\u0022\\\u0022,\\\u0022\\\u0022],\\\u0022q\\\u0022:\\\u0022\\\u0022,\\\u0022i\\\u0022:false,\\\u0022f\\\u0022:[[[\\\u0022\\\u0022,{\\\u0022children\\\u0022:[\\\u0022__PAGE__\\\u0022,{}]},\\\u0022$undefined\\\u0022,\\\u0022$undefined\\\u0022,16],[[\\\u0022$\\\u0022,\\\u0022$1\\\u0022,\\\u0022c\\\u0022,{\\\u0022children\\\u0022:[[[\\\u0022$\\\u0022,\\\u0022link\\\u0022,\\\u00220\\\u0022,{\\\u0022rel\\\u0022:\\\u0022stylesheet\\\u0022,\\\u0022href\\\u0022:\\\u0022/_next/static/chunks/2oleu0e35h4hh.css\\\u0022,\\\u0022precedence\\\u0022:\\\u0022next\\\u0022,\\\u0022crossOrigin\\\u0022:\\\u0022$undefined\\\u0022,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}],[\\\u0022$\\\u0022,\\\u0022script\\\u0022,\\\u0022script-0\\\u0022,{\\\u0022src\\\u0022:\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022async\\\u0022:true,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}],[\\\u0022$\\\u0022,\\\u0022script\\\u0022,\\\u0022script-1\\\u0022,{\\\u0022src\\\u0022:\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022,\\\u0022async\\\u0022:true,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}]],[\\\u0022$\\\u0022,\\\u0022html\\\u0022,null,{\\\u0022lang\\\u0022:\\\u0022en\\\u0022,\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022body\\\u0022,null,{\\\u0022className\\\u0022:\\\u0022inter_5972bc34-module__OU16Qa__className\\\u0022,\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022$L2\\\u0022,null,{\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022$L3\\\u0022,null,{\\\u0022parallelRouterKey\\\u0022:\\\u0022children\\\u0022,\\\u0022error\\\u0022:\\\u0022$undefined\\\u0022,\\\u0022erro\n\u2026[truncated]",
+        "durationMs": 54
+      },
+      {
+        "name": "dashboard-route-responds-after-redirect",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022preload\u0022 href=\u0022/_next/static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2\u0022 as=\u0022font\u0022 crossorigin=\u0022\u0022 type=\u0022font/woff2\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/2oleu0e35h4hh.css\u0022 data-precedence=\u0022next\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/0-agnxua7ncks.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/27jktro2p5rq9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/0fqggkrtpbgtb.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/11oof8oxnxiv9.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-1jhyn3ufi5r0c.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/29pz8kle0znj4.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/2228ow89um_7z.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/3_88m56fm4m1r.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1i5wf6fxmyesc.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/1xc9t974nxq5l.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cmeta name=\u0022next-size-adjust\u0022 content=\u0022\u0022/\u003E\u003Ctitle\u003EEscapeRoute - AI Travel Planner\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Plan smarter. Travel better.\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.2vob68tjqpejf.ico\u0022 sizes=\u0022256x256\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/0cz1d0mv5g_q7.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022inter_5972bc34-module__OU16Qa__className\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--$!--\u003E\u003Ctemplate data-dgst=\u0022BAILOUT_TO_CLIENT_SIDE_RENDERING\u0022\u003E\u003C/template\u003E\u003C!--/$--\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003Cscript src=\u0022/_next/static/chunks/0-agnxua7ncks.js\u0022 id=\u0022_R_\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript\u003E(self.__next_f=self.__next_f||[]).push([0])\u003C/script\u003E\u003Cscript\u003Eself.__next_f.push([1,\u00221:\\\u0022$Sreact.fragment\\\u0022\\n2:I[11414,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022Providers\\\u0022]\\n3:I[39756,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022]\\n4:I[37457,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022]\\n5:I[47257,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022ClientPageRoot\\\u0022]\\n6:I[31713,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022,\\\u0022/_next/static/chunks/3_88m56fm4m1r.js\\\u0022,\\\u0022/_next/static/chunks/1i5wf6fxmyesc.js\\\u0022,\\\u0022/_next/static/chunks/1xc9t974nxq5l.js\\\u0022],\\\u0022default\\\u0022]\\n9:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022OutletBoundary\\\u0022]\\na:\\\u0022$Sreact.suspense\\\u0022\\nc:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022ViewportBoundary\\\u0022]\\ne:I[97367,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022MetadataBoundary\\\u0022]\\n10:I[68027,[\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022],\\\u0022default\\\u0022,1]\\n:HL[\\\u0022/_next/static/chunks/2oleu0e35h4hh.css\\\u0022,\\\u0022style\\\u0022]\\n:HL[\\\u0022/_next/static/media/83afe278b6a6bb3c-s.p.2bn3s6zvc0dyp.woff2\\\u0022,\\\u0022font\\\u0022,{\\\u0022crossOrigin\\\u0022:\\\u0022\\\u0022,\\\u0022type\\\u0022:\\\u0022font/woff2\\\u0022}]\\n\u0022])\u003C/script\u003E\u003Cscript\u003Eself.__next_f.push([1,\u00220:{\\\u0022P\\\u0022:null,\\\u0022c\\\u0022:[\\\u0022\\\u0022,\\\u0022\\\u0022],\\\u0022q\\\u0022:\\\u0022\\\u0022,\\\u0022i\\\u0022:false,\\\u0022f\\\u0022:[[[\\\u0022\\\u0022,{\\\u0022children\\\u0022:[\\\u0022__PAGE__\\\u0022,{}]},\\\u0022$undefined\\\u0022,\\\u0022$undefined\\\u0022,16],[[\\\u0022$\\\u0022,\\\u0022$1\\\u0022,\\\u0022c\\\u0022,{\\\u0022children\\\u0022:[[[\\\u0022$\\\u0022,\\\u0022link\\\u0022,\\\u00220\\\u0022,{\\\u0022rel\\\u0022:\\\u0022stylesheet\\\u0022,\\\u0022href\\\u0022:\\\u0022/_next/static/chunks/2oleu0e35h4hh.css\\\u0022,\\\u0022precedence\\\u0022:\\\u0022next\\\u0022,\\\u0022crossOrigin\\\u0022:\\\u0022$undefined\\\u0022,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}],[\\\u0022$\\\u0022,\\\u0022script\\\u0022,\\\u0022script-0\\\u0022,{\\\u0022src\\\u0022:\\\u0022/_next/static/chunks/29pz8kle0znj4.js\\\u0022,\\\u0022async\\\u0022:true,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}],[\\\u0022$\\\u0022,\\\u0022script\\\u0022,\\\u0022script-1\\\u0022,{\\\u0022src\\\u0022:\\\u0022/_next/static/chunks/2228ow89um_7z.js\\\u0022,\\\u0022async\\\u0022:true,\\\u0022nonce\\\u0022:\\\u0022$undefined\\\u0022}]],[\\\u0022$\\\u0022,\\\u0022html\\\u0022,null,{\\\u0022lang\\\u0022:\\\u0022en\\\u0022,\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022body\\\u0022,null,{\\\u0022className\\\u0022:\\\u0022inter_5972bc34-module__OU16Qa__className\\\u0022,\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022$L2\\\u0022,null,{\\\u0022children\\\u0022:[\\\u0022$\\\u0022,\\\u0022$L3\\\u0022,null,{\\\u0022parallelRouterKey\\\u0022:\\\u0022children\\\u0022,\\\u0022error\\\u0022:\\\u0022$undefined\\\u0022,\\\u0022erro\n\u2026[truncated]",
+        "durationMs": 85
+      }
+    ],
+    "executions": [
+      {
+        "source": "tsc-no-emit",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
+        "args": [
+          "tsc",
+          "--noEmit"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "auth-lint",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
+        "args": [
+          "eslint",
+          "components/auth/AuthModal.tsx",
+          "app/api/auth/register/route.ts",
+          "app/api/auth/[...nextauth]/auth.ts",
+          "lib/auth/registration.ts",
+          "lib/auth/registration.test.ts"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "production-home-serves",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "start",
+          "--",
+          "--port",
+          "3002"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "dashboard-route-responds-after-redirect",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "start",
+          "--",
+          "--port",
+          "3002"
+        ],
+        "cwd": "C:\\Users\\DELL\\Desktop\\EscapeRoute\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

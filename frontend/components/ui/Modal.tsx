@@ -43,16 +43,19 @@ export function Modal({ isOpen, onClose, children }: ModalProps) {
             transition={{ type: "spring", duration: 0.5 }}
             className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90%] max-w-lg"
           >
-            <div className="relative bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative rounded-2xl bg-white shadow-2xl">
               {/* Close Button */}
               <button
                 onClick={onClose}
-                className="absolute top-4 right-4 z-10 p-2 rounded-full bg-slate-100 hover:bg-slate-200 transition-colors"
+                aria-label="Close dialog"
+                className="absolute right-4 top-4 z-10 rounded-full bg-slate-100 p-2 transition-colors hover:bg-slate-200"
               >
                 <X className="w-4 h-4 text-slate-600" />
               </button>
               
-              {children}
+              <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl">
+                {children}
+              </div>
             </div>
           </motion.div>
         </>

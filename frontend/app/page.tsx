@@ -2,6 +2,7 @@
 
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import Image from "next/image";
 import {
   MapPin, Zap, Star, Users, ArrowRight, CheckCircle,
   Globe, Route, Clock, Shield, ChevronRight
@@ -75,54 +76,123 @@ function LandingContent() {
   };
 
   return (
-    <div className="min-h-screen bg-white overflow-x-hidden">
-      <Header />
-      
-      {/* HERO SECTION */}
-      <section className="relative min-h-screen flex items-center justify-center pt-16">
-        <div className="absolute inset-0">
-          <img src="https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=1600&h=900&fit=crop&auto=format" alt="Travel" className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/70 via-slate-900/50 to-white" />
-        </div>
-        <div className="relative z-10 max-w-4xl mx-auto px-4 text-center pt-20 pb-32">
-          <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm border border-white/25 rounded-full px-4 py-2 mb-6">
-            <Zap className="w-4 h-4 text-orange-500" />
-            <span className="text-white text-sm font-semibold">AI-Powered Travel Planning</span>
+    <div className="min-h-screen overflow-x-hidden bg-white">
+      <main className="flex min-h-svh items-center justify-center bg-[#48a69e] px-3 py-4 sm:px-5 sm:py-5 lg:px-8 lg:py-7">
+        <section
+          aria-labelledby="hero-heading"
+          className="relative mx-auto flex min-h-[600px] w-full max-w-[1500px] items-center overflow-hidden bg-slate-950 text-white shadow-[0_30px_70px_rgba(12,55,53,0.35)] sm:min-h-[min(74svh,780px)]"
+        >
+          <Image
+            src="https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=2000&h=1300&fit=crop&auto=format"
+            alt="A scenic road winding through the mountains"
+            fill
+            priority
+            unoptimized
+            sizes="100vw"
+            className="object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,20,25,0.86)_0%,rgba(5,25,30,0.68)_43%,rgba(5,25,30,0.24)_100%)]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#062b29]/65 via-transparent to-slate-950/25" />
+          <div aria-hidden="true" className="absolute inset-y-24 left-7 hidden w-px bg-white/30 lg:block">
+            <span className="absolute -left-[5px] top-[15%] h-3 w-3 rounded-full border border-white bg-white/80" />
+            <span className="absolute -left-[5px] top-1/2 h-3 w-3 rounded-full border border-white bg-white/30" />
+            <span className="absolute -left-[5px] bottom-[15%] h-3 w-3 rounded-full border border-white bg-white/30" />
           </div>
-          <h1 className="text-white mb-6 text-5xl md:text-7xl font-extrabold tracking-tight">
-            Plan Smarter.<br />Travel Better.
-          </h1>
-          <p className="text-slate-200 mb-10 max-w-2xl mx-auto text-lg md:text-xl">
-            Generate optimized travel itineraries in seconds. Discover attractions, plan routes, and explore the world effortlessly.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center gap-3 max-w-xl mx-auto bg-white rounded-2xl p-2 shadow-2xl">
-            <div className="flex items-center gap-2 flex-1 w-full">
-              <MapPin className="w-5 h-5 text-slate-400 ml-2 flex-shrink-0" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Where do you want to go?"
-                className="flex-1 outline-none text-slate-800 bg-transparent text-sm"
-                onKeyDown={e => e.key === "Enter" && openAuthModal('signup')}
-              />
-            </div>
-            <button 
-              onClick={() => openAuthModal('signup')} 
-              className="bg-blue-600 text-white px-6 py-3 rounded-xl hover:bg-blue-700 transition-all flex items-center gap-2 w-full sm:w-auto justify-center font-bold"
-            >
-              Start Planning <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="flex items-center justify-center gap-8 mt-10">
-            {[["50k+", "Routes Created"], ["195+", "Countries"], ["4.9★", "App Rating"]].map(([val, label]) => (
-              <div key={label} className="text-center">
-                <div className="text-white font-extrabold text-2xl">{val}</div>
-                <div className="text-slate-300 text-xs">{label}</div>
+
+          <Header />
+
+          <div className="relative z-10 mx-auto grid w-full max-w-[1380px] items-center gap-7 px-5 pb-6 pt-24 sm:gap-10 sm:px-10 sm:pb-8 sm:pt-28 lg:grid-cols-[1.05fr_0.95fr] lg:px-16 lg:pb-12 lg:pt-24">
+            <div className="max-w-2xl">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 backdrop-blur-sm sm:mb-6">
+                <Zap className="h-4 w-4 text-amber-300" />
+                <span className="text-sm font-semibold text-white">AI-Powered Travel Planning</span>
               </div>
-            ))}
+              <h1 id="hero-heading" className="mb-4 max-w-xl text-4xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:mb-5 sm:text-6xl lg:text-7xl">
+                Plan Smarter.<br />
+                <span className="text-[#9ce2d5]">Travel Better.</span>
+              </h1>
+              <p className="mb-5 max-w-lg text-base leading-6 text-white/80 sm:mb-8 sm:leading-7 sm:text-lg">
+                Generate optimized travel itineraries in seconds. Discover attractions, plan routes, and explore the world effortlessly.
+              </p>
+
+              <div className="flex max-w-xl flex-col gap-3 rounded-2xl border border-white/20 bg-white/10 p-2 shadow-2xl backdrop-blur-md sm:flex-row sm:items-center">
+                <div className="flex min-h-12 flex-1 items-center gap-3 px-3">
+                  <MapPin className="h-5 w-5 shrink-0 text-[#9ce2d5]" />
+                  <input
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    placeholder="Where do you want to go?"
+                    aria-label="Where do you want to go?"
+                    className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/65"
+                    onKeyDown={e => e.key === "Enter" && openAuthModal('signup')}
+                  />
+                </div>
+                <button
+                  onClick={() => openAuthModal('signup')}
+                  className="flex min-h-12 cursor-pointer items-center justify-center gap-3 rounded-xl bg-[#327db5] px-6 font-bold text-white transition-colors hover:bg-[#286b9d]"
+                >
+                  Start Planning <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-9 gap-y-3 sm:mt-9 sm:gap-y-4">
+                {[["50k+", "Routes Created"], ["195+", "Countries"], ["4.9★", "App Rating"]].map(([val, label]) => (
+                  <div key={label}>
+                    <div className="text-xl font-extrabold text-white sm:text-2xl">{val}</div>
+                    <div className="text-xs text-white/65">{label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative mx-auto w-full max-w-xl lg:pl-4">
+              <div className="mb-3 flex items-end justify-between gap-4 sm:mb-5">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/65 sm:text-xs">Find your next escape</p>
+                  <h2 className="mt-1 text-xl font-bold text-white sm:mt-2 sm:text-3xl">Popular destinations</h2>
+                </div>
+                <a href="#destinations" className="mb-1 hidden items-center gap-2 text-sm font-semibold text-white/80 transition-colors hover:text-white sm:inline-flex">
+                  View all <ArrowRight className="h-4 w-4" />
+                </a>
+              </div>
+              <div className="grid grid-cols-2 items-start gap-4 sm:gap-5">
+                {destinations.slice(0, 2).map((destination, index) => (
+                  <button
+                    key={destination.name}
+                    type="button"
+                    onClick={() => {
+                      setSearch(destination.name);
+                      openAuthModal("signup");
+                    }}
+                    className={`group relative h-36 overflow-hidden rounded-xl border border-white/20 bg-slate-800 text-left shadow-2xl transition-transform duration-300 hover:-translate-y-1 sm:h-72 ${index === 1 ? "mt-6 sm:mt-14" : ""}`}
+                    aria-label={`Plan a trip to ${destination.name}, ${destination.country}`}
+                  >
+                    <Image
+                      src={destination.image}
+                      alt={`${destination.name}, ${destination.country}`}
+                      fill
+                      unoptimized
+                      sizes="(min-width: 1024px) 25vw, 50vw"
+                      className="object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <span className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-slate-950/20" />
+                    <span className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-lg">
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                    </span>
+                    <span className="absolute inset-x-4 bottom-4 text-white">
+                      <span className="block text-lg font-bold sm:text-xl">{destination.name}</span>
+                      <span className="mt-1 flex items-center justify-between gap-2 text-xs text-white/75 sm:text-sm">
+                        <span>{destination.country} · {destination.rating}★</span>
+                        <span>{destination.trips} trips</span>
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
       <section id="features" className="py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -202,7 +272,7 @@ function LandingContent() {
           <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle className="h-6 w-6" /></span>
           <h2 className="mt-5 text-3xl md:text-4xl font-extrabold text-slate-900">Your next adventure starts here</h2>
           <p className="mx-auto mt-4 max-w-xl text-slate-600">Create an account to save trips and build a personalized itinerary for your next destination.</p>
-          <button onClick={() => openAuthModal("signup")} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-bold text-white transition-colors hover:bg-blue-700">Start planning <ArrowRight className="h-4 w-4" /></button>
+          <button onClick={() => openAuthModal("signup")} className="mt-8 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-bold text-white transition-colors hover:bg-blue-700">Start planning <ArrowRight className="h-4 w-4" /></button>
         </div>
       </section>
 

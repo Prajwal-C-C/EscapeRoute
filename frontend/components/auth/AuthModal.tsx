@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { 
@@ -16,31 +16,31 @@ interface AuthModalProps {
   onToggleMode: () => void;
 }
 
+const authErrorMessages: Record<string, string> = {
+  AccessDenied: "Google sign-in was denied. Please try again or use email and password.",
+  OAuthAccountNotLinked: "An account already exists for this email. Sign in with email and password instead.",
+  OAuthCallback: "Google sign-in could not be completed. Check your Google OAuth callback URL.",
+  OAuthSignin: "Google sign-in could not start. Check your Google OAuth credentials and try again.",
+  Configuration: "Sign-in is temporarily unavailable. Check the authentication configuration.",
+};
+
 export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [authError, setAuthError] = useState("");
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const oauthError = searchParams.get("error");
+  const displayedAuthError = authError || (oauthError
+    ? authErrorMessages[oauthError] || "Sign-in could not be completed. Please try again."
+    : "");
 
   const handleGoogleLogin = async () => {
     setIsLoading(true);
     setAuthError("");
     try {
-      const result = await signIn("google", { callbackUrl: "/dashboard", redirect: false });
-      if (!result?.url) {
-        setAuthError("Google sign-in could not start. Check your connection and try again.");
-        return;
-      }
-
-      const authorizationUrl = new URL(result.url, window.location.origin);
-      if (authorizationUrl.searchParams.has("error")) {
-        setAuthError("Google sign-in failed. Check that Google OAuth is enabled and its callback URL is configured.");
-        return;
-      }
-
-      window.location.assign(result.url);
+      await signIn("google", { callbackUrl: "/dashboard" });
     } catch (error) {
       console.error("Google sign-in failed:", error);
       setAuthError("Could not connect to Google. Check your internet connection and try again.");
@@ -49,52 +49,71 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
+    setAuthError("");
 
-    if (!isLogin) {
-      // A. REGISTER LOGIC
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        body: JSON.stringify(form),
-        headers: { "Content-Type": "application/json" }
-      });
+    try {
+      const formData = new FormData(e.currentTarget);
+      const name = String(formData.get("name") ?? "").trim();
+      const username = String(formData.get("username") ?? "").trim();
+      const email = String(formData.get("email") ?? "").trim();
+      const identifier = String(formData.get("identifier") ?? "").trim();
+      const password = String(formData.get("password") ?? "");
 
-      if (res.ok) {
-        // B. AUTOMATIC LOGIN AFTER REGISTRATION
+      if (!isLogin) {
+        const response = await fetch("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            username,
+            email,
+            password,
+          }),
+          headers: { "Content-Type": "application/json" },
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          setAuthError(data.error || "Registration failed. Please try again.");
+          return;
+        }
+
         const signInResult = await signIn("credentials", {
-          email: form.email,
-          password: form.password,
+          identifier: username,
+          password,
+          callbackUrl: "/dashboard",
           redirect: false,
         });
 
-        if (signInResult?.error) {
-          alert("Registration successful, but login failed: " + signInResult.error);
-        } else {
-          onClose(); 
-          router.push("/dashboard"); 
+        if (signInResult?.error || !signInResult?.ok) {
+          setAuthError("Your account was created, but sign-in failed. Please sign in with your username and password.");
+          return;
         }
       } else {
-        const errorData = await res.json();
-        alert(errorData.error || "Registration failed.");
-      }
-    } else {
-      // D. EXISTING LOGIN LOGIC
-      const res = await signIn("credentials", {
-        email: form.email,
-        password: form.password,
-        redirect: false,
-      });
+        const signInResult = await signIn("credentials", {
+          identifier,
+          password,
+          callbackUrl: "/dashboard",
+          redirect: false,
+        });
 
-      if (res?.error) {
-        alert("Invalid email or password!");
-      } else {
-        onClose();
-        router.push("/dashboard");
+        if (signInResult?.error || !signInResult?.ok) {
+          setAuthError("Invalid username/email or password.");
+          return;
+        }
       }
+
+      onClose();
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (error) {
+      console.error("Authentication form submission failed:", error);
+      setAuthError("We couldn't complete your request. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   return (
@@ -143,7 +162,7 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           </button>
           
         </div>
-        {authError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{authError}</p>}
+        {displayedAuthError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{displayedAuthError}</p>}
 
         <div className="relative my-4">
           <div className="absolute inset-0 flex items-center">
@@ -154,33 +173,62 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form key={isLogin ? "login" : "signup"} onSubmit={handleSubmit} className="space-y-3">
           {!isLogin && (
+            <>
             <div>
-              <label className="block text-slate-700 text-xs font-semibold mb-1">Full name</label>
+              <label htmlFor="auth-name" className="mb-1 block text-xs font-semibold text-slate-700">Full name</label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-600" />
                 <input
+                  id="auth-name"
+                  name="name"
                   type="text"
-                  value={form.name}
-                  onChange={e => setForm({ ...form, name: e.target.value })}
                   placeholder="Sarah Kim"
+                  autoComplete="name"
                   className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
                   required
                 />
               </div>
             </div>
+            <div>
+              <label htmlFor="auth-username" className="mb-1 block text-xs font-semibold text-slate-700">Username</label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-600" />
+                <input
+                  id="auth-username"
+                  name="username"
+                  type="text"
+                  placeholder="sarah.kim"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  minLength={3}
+                  maxLength={32}
+                  pattern="[A-Za-z0-9._-]{3,32}"
+                  title="Use 3–32 letters, numbers, periods, underscores, or hyphens."
+                  className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  required
+                />
+              </div>
+            </div>
+            </>
           )}
 
           <div>
-            <label className="block text-slate-700 text-xs font-semibold mb-1">Email</label>
+            <label htmlFor="auth-identifier" className="mb-1 block text-xs font-semibold text-slate-700">
+              {isLogin ? "Email or username" : "Email"}
+            </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <input
-                type="email"
-                value={form.email}
-                onChange={e => setForm({ ...form, email: e.target.value })}
-                placeholder="hello@example.com"
+                id="auth-identifier"
+                name={isLogin ? "identifier" : "email"}
+                type={isLogin ? "text" : "email"}
+                placeholder={isLogin ? "Username or hello@example.com" : "hello@example.com"}
+                autoComplete={isLogin ? "username" : "email"}
+                autoCapitalize="none"
+                spellCheck={false}
                 className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
                 required
               />
@@ -188,14 +236,16 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           </div>
 
           <div>
-            <label className="block text-slate-700 text-xs font-semibold mb-1">Password</label>
+            <label htmlFor="auth-password" className="mb-1 block text-xs font-semibold text-slate-700">Password</label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <input
+                id="auth-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
-                value={form.password}
-                onChange={e => setForm({ ...form, password: e.target.value })}
                 placeholder="••••••••"
+                autoComplete={isLogin ? "current-password" : "new-password"}
+                minLength={isLogin ? undefined : 8}
                 className="w-full pl-9 pr-9 py-2 border border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all text-sm"
                 required
               />

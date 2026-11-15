@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Menu, X } from "lucide-react";
+import Link from "next/link";
+import { Menu, Search, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import {AuthModal} from "@/components/auth/AuthModal";
+import { AuthModal } from "@/components/auth/AuthModal";
 
 const navItems = [
   { label: "Features", href: "#features" },
@@ -15,98 +15,99 @@ const navItems = [
 ];
 
 export function Header() {
-  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isLoginMode, setIsLoginMode] = useState(true);
 
-  const openAuthModal = (mode: 'login' | 'signup') => {
-    setIsLoginMode(mode === 'login');
+  const openAuthModal = (mode: "login" | "signup") => {
+    setIsLoginMode(mode === "login");
     setIsAuthModalOpen(true);
+    setMenuOpen(false);
   };
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
-          {/* Logo */}
-          <div className="flex items-center cursor-pointer" onClick={() => router.push("/")}>
-            <div className="w-10 h-10 relative">
-              <Image
-                src="/images/logo-removebg-preview.png"
-                alt="EscapeRoute Logo"
-                width={40}
-                height={40}
-                className="object-contain"
-                priority
-              />
-            </div>
-          </div>
+      <nav aria-label="Main navigation" className="absolute inset-x-0 top-0 z-30 text-white">
+        <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between px-6 sm:h-24 sm:px-10 lg:px-16">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="EscapeRoute home">
+            <Image
+              src="/images/logo-removebg-preview.png"
+              alt=""
+              width={38}
+              height={38}
+              className="h-[38px] w-auto object-contain"
+              priority
+            />
+            <span className="text-lg font-bold tracking-tight text-white sm:text-xl">EscapeRoute</span>
+          </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-8">
+          <div className="hidden items-center gap-7 lg:flex">
             {navItems.map((item) => (
               <a
                 key={item.label}
                 href={item.href}
-                className="text-slate-600 hover:text-blue-600 transition-colors text-sm font-medium"
+                className="text-sm font-medium text-white/75 transition-colors hover:text-white"
               >
                 {item.label}
               </a>
             ))}
           </div>
 
-          {/* Desktop Auth Buttons */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden items-center gap-4 md:flex">
+            <a
+              href="#destinations"
+              aria-label="Browse destinations"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+            >
+              <Search className="h-4 w-4" />
+            </a>
             <button
-              onClick={() => openAuthModal('login')}
-              className="text-slate-700 hover:text-blue-600 transition-colors text-sm font-semibold"
+              onClick={() => openAuthModal("login")}
+              className="cursor-pointer text-sm font-semibold text-white/85 transition-colors hover:text-white"
             >
               Sign In
             </button>
             <button
-              onClick={() => openAuthModal('signup')}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
+              onClick={() => openAuthModal("signup")}
+              className="cursor-pointer rounded-lg bg-[#327db5] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#286b9d]"
             >
               Get Started
             </button>
           </div>
 
-          {/* Mobile Menu Button */}
-          <button className="md:hidden p-2" onClick={() => setMenuOpen(!menuOpen)}>
-            {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-white/10 md:hidden"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
-        {/* Mobile Menu */}
         {menuOpen && (
-          <div className="md:hidden bg-white border-t border-slate-100 px-4 py-4 flex flex-col gap-4">
+          <div className="absolute inset-x-4 top-full flex flex-col gap-1 rounded-xl border border-white/15 bg-slate-950/95 p-4 shadow-xl backdrop-blur-md md:hidden">
             {navItems.map((item) => (
               <a
                 key={item.label}
                 href={item.href}
-                className="text-left text-slate-600 font-medium py-2 hover:text-blue-600"
+                className="rounded-lg px-3 py-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"
                 onClick={() => setMenuOpen(false)}
               >
                 {item.label}
               </a>
             ))}
-            <div className="border-t border-slate-100 pt-4 flex flex-col gap-3">
+            <div className="mt-2 flex gap-3 border-t border-white/15 pt-3">
               <button
-                onClick={() => {
-                  openAuthModal('login');
-                  setMenuOpen(false);
-                }}
-                className="text-left text-blue-600 font-semibold py-2"
+                onClick={() => openAuthModal("login")}
+                className="flex-1 cursor-pointer rounded-lg border border-white/25 px-3 py-2.5 text-sm font-semibold"
               >
                 Sign In
               </button>
               <button
-                onClick={() => {
-                  openAuthModal('signup');
-                  setMenuOpen(false);
-                }}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg w-full font-semibold"
+                onClick={() => openAuthModal("signup")}
+                className="flex-1 cursor-pointer rounded-lg bg-[#327db5] px-3 py-2.5 text-sm font-semibold"
               >
                 Get Started
               </button>
@@ -115,10 +116,7 @@ export function Header() {
         )}
       </nav>
 
-      {/* Auth Modal */}
-      {/* Auth Modal - Fixed */}
-{/* Auth Modal */}
-  <Modal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)}>
+      <Modal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)}>
         <AuthModal
           isLogin={isLoginMode}
           onClose={() => setIsAuthModalOpen(false)}
