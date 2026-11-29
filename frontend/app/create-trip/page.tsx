@@ -1,288 +1,420 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import { searchGeoapifyPlaces } from "@/features/maps/providers/geoapify";
-import type { Location } from "@/features/maps/types";
+import Image from "next/image";
 import {
-  Compass, ArrowRight, ArrowLeft, Sparkles, MapPin, Calendar,
-  CheckCircle2, Plane, Train, Car, Bike, Bus,
-  Clock, Navigation, CalendarDays,
-  ArrowLeftRight, CircleDot, Circle, Loader2,
-  AlertCircle
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Bike,
+  Bus,
+  CalendarDays,
+  Car,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  LoaderCircle,
+  MapPin,
+  Navigation,
+  Pencil,
+  Search,
+  Sparkles,
+  Train,
 } from "lucide-react";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-interface TravelStyle {
-  id: string;
-  label: string;
-  desc: string;
-  icon: React.ReactNode;
-  costPerKm?: number;
-  speedKmh?: number;
-}
-
-interface TravelEstimates {
-  distance: number | null;
-  recommendedMode: string;
-  travelTimes: Record<string, string>;
-  travelCosts: Record<string, { min: number; max: number }>;
-}
+import { searchGeoapifyPlaces } from "@/features/maps/providers/geoapify";
+import {
+  getGeoapifyRouteEstimate,
+  type RouteEstimate,
+  type RoutingMode,
+} from "@/features/maps/providers/geoapify-routing";
+import type { Location } from "@/features/maps/types";
 
 type TripType = "one-way" | "round-trip";
-type Step = "trip-type" | "destination" | "details" | "style" | "review";
+type Step = "route" | "details" | "review";
+type TransportMode = RoutingMode;
 
-interface SavedTripData {
-  fromLocation: Location | null;
-  toLocation: Location | null;
-  details: { startDate: string; endDate: string; duration: number; isOneDayTrip: boolean; interests: string[] } | null;
-  style: Record<string, string> | null;
+interface TripDetails {
+  startDate: string;
+  endDate: string;
+  duration: number;
+  isOneDayTrip: boolean;
+}
+
+interface TripFormState {
+  origin: Location | null;
+  destination: Location | null;
   tripType: TripType;
+  details: TripDetails | null;
+  transportMode: TransportMode;
 }
 
-const TRIP_STORAGE_KEYS = ["fromLocation", "toLocation", "details", "style", "tripType"] as const;
-const tripStorageChangeEvent = "escaperoute-trip-storage-change";
+type EstimateState =
+  | { status: "loading" }
+  | { status: "ready"; estimate: RouteEstimate }
+  | { status: "unavailable"; message: string };
 
-function subscribeToTripStorage(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(tripStorageChangeEvent, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(tripStorageChangeEvent, onChange);
-  };
+const STORAGE_KEYS = [
+  "fromLocation",
+  "toLocation",
+  "details",
+  "style",
+  "tripType",
+] as const;
+
+const STEPS: { id: Step; label: string }[] = [
+  { id: "route", label: "Route" },
+  { id: "details", label: "Trip Details" },
+  { id: "review", label: "Review" },
+];
+
+const TRANSPORT_OPTIONS: {
+  id: TransportMode;
+  label: string;
+  description: string;
+  icon: typeof Car;
+}[] = [
+  { id: "car", label: "Car", description: "Road routing", icon: Car },
+  { id: "bike", label: "Bike", description: "Bicycle routing", icon: Bike },
+  { id: "bus", label: "Bus", description: "Public transit", icon: Bus },
+  { id: "train", label: "Train", description: "Public transit", icon: Train },
+];
+
+const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
+const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
-function getTripStorageSnapshot(): string {
-  if (sessionStorage.getItem("clearTripData") === "true") return "clear";
-  return JSON.stringify(
-    Object.fromEntries(TRIP_STORAGE_KEYS.map((key) => [key, sessionStorage.getItem(key)]))
-  );
+function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
 }
 
-function getServerTripStorageSnapshot() {
-  return null;
+function getDurationInDays(startDate: string, endDate: string): number {
+  if (!startDate || !endDate) return 0;
+  const start = Date.parse(`${startDate}T00:00:00Z`);
+  const end = Date.parse(`${endDate}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
+  return Math.floor((end - start) / DAY_IN_MILLISECONDS) + 1;
 }
 
-function parseSavedTripData(snapshot: string): SavedTripData {
-  const saved = JSON.parse(snapshot) as Record<string, string | null>;
-  const parseValue = <T,>(key: string): T | null => {
-    const value = saved[key];
+function sameLocation(origin: Location, destination: Location): boolean {
+  const normalizedOrigin = origin.name.trim().toLocaleLowerCase();
+  const normalizedDestination = destination.name.trim().toLocaleLowerCase();
+  if (normalizedOrigin && normalizedOrigin === normalizedDestination) return true;
+
+  if (
+    typeof origin.lat !== "number" ||
+    typeof origin.lng !== "number" ||
+    typeof destination.lat !== "number" ||
+    typeof destination.lng !== "number"
+  ) {
+    return false;
+  }
+
+  const toRadians = (degrees: number) => degrees * (Math.PI / 180);
+  const latitudeDifference = toRadians(destination.lat - origin.lat);
+  const longitudeDifference = toRadians(destination.lng - origin.lng);
+  const latitudeOrigin = toRadians(origin.lat);
+  const latitudeDestination = toRadians(destination.lat);
+  const a =
+    Math.sin(latitudeDifference / 2) ** 2 +
+    Math.cos(latitudeOrigin) *
+      Math.cos(latitudeDestination) *
+      Math.sin(longitudeDifference / 2) ** 2;
+  const distanceKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return distanceKm < 0.01;
+}
+
+function readSavedTripState(): Partial<TripFormState> {
+  const read = <T,>(key: string): T | null => {
+    const value = sessionStorage.getItem(key);
     return value ? (JSON.parse(value) as T) : null;
   };
-  const savedTripType = parseValue<string>("tripType");
+
+  const savedDetails = read<TripDetails>("details");
+  const savedStyle = read<{ transport?: string }>("style");
+  const savedTripType = read<string>("tripType");
+  const savedMode = TRANSPORT_OPTIONS.some((option) => option.id === savedStyle?.transport)
+    ? (savedStyle?.transport as TransportMode)
+    : "car";
 
   return {
-    fromLocation: parseValue<Location>("fromLocation"),
-    toLocation: parseValue<Location>("toLocation"),
-    details: parseValue<SavedTripData["details"]>("details"),
-    style: parseValue<Record<string, string>>("style"),
+    origin: read<Location>("fromLocation"),
+    destination: read<Location>("toLocation"),
+    details: savedDetails,
+    transportMode: savedMode,
     tripType: savedTripType === "round-trip" ? "round-trip" : "one-way",
   };
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-const STEPS: { id: Step; label: string; icon: React.ReactNode }[] = [
-  { id: "trip-type", label: "Trip Type", icon: <ArrowLeftRight className="w-4 h-4" /> },
-  { id: "destination", label: "Destination", icon: <MapPin className="w-4 h-4" /> },
-  { id: "details", label: "Details", icon: <Calendar className="w-4 h-4" /> },
-  { id: "style", label: "Transport", icon: <Compass className="w-4 h-4" /> },
-  { id: "review", label: "Review", icon: <Sparkles className="w-4 h-4" /> },
-];
-
-const TRANSPORT_OPTIONS: TravelStyle[] = [
-  { id: "flight", label: "Flight", desc: "Fastest option", icon: <Plane className="w-5 h-5" />, costPerKm: 0.12, speedKmh: 800 },
-  { id: "train", label: "Train", desc: "Scenic routes", icon: <Train className="w-5 h-5" />, costPerKm: 0.04, speedKmh: 120 },
-  { id: "bus", label: "Bus", desc: "Budget friendly", icon: <Bus className="w-5 h-5" />, costPerKm: 0.03, speedKmh: 90 },
-  { id: "car", label: "Car", desc: "Fuel estimate", icon: <Car className="w-5 h-5" />, costPerKm: 0.08, speedKmh: 80 },
-  { id: "bike", label: "Bike", desc: "Fuel estimate", icon: <Bike className="w-5 h-5" />, costPerKm: 0.04, speedKmh: 60 },
-];
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-function getDistanceInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371; 
-  const dLat = (lat2 - lat1) * (Math.PI / 180);  
-  const dLon = (lon2 - lon1) * (Math.PI / 180); 
-  const a = Math.sin(dLat/2) * Math.sin(dLat/2) + 
-            Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLon/2) * Math.sin(dLon/2); 
-  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))); 
+function getApiErrorMessage(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || !("error" in value)) return null;
+  const error = value.error;
+  if (typeof error === "string") return error;
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return typeof error.message === "string" ? error.message : null;
+  }
+  return null;
 }
 
-// ─── Step Progress ──────────────────────────────────────────────────────────
-function StepProgress({ current, onStepClick }: { current: Step; onStepClick: (step: Step) => void }) {
-  const currentIndex = STEPS.findIndex(s => s.id === current);
+function getCreatedTripId(value: unknown): string | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("trip" in value) ||
+    typeof value.trip !== "object" ||
+    value.trip === null ||
+    !("id" in value.trip)
+  ) {
+    return null;
+  }
+  return typeof value.trip.id === "string" ? value.trip.id : null;
+}
+
+function formatDate(value: string): string {
+  if (!value) return "Not set";
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatDistance(distanceKm: number): string {
+  return `${distanceKm >= 100 ? Math.round(distanceKm) : distanceKm.toFixed(1)} km`;
+}
+
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  if (hours === 0) return `${remainingMinutes} min`;
+  if (remainingMinutes === 0) return `${hours} hr`;
+  return `${hours} hr ${remainingMinutes} min`;
+}
+
+function StepProgress({
+  currentStep,
+  onStepClick,
+}: {
+  currentStep: Step;
+  onStepClick: (step: Step) => void;
+}) {
+  const currentIndex = STEPS.findIndex((step) => step.id === currentStep);
 
   return (
-    <div className="flex items-center justify-between gap-1 md:gap-2">
-      {STEPS.map((step, i) => {
-        const isActive = i === currentIndex;
-        const isCompleted = i < currentIndex;
-        const isClickable = i <= currentIndex;
+    <nav aria-label="Trip creation progress" className="flex items-center">
+      {STEPS.map((step, index) => {
+        const completed = index < currentIndex;
+        const active = index === currentIndex;
+        const canGoBack = index < currentIndex;
 
         return (
-          <div key={step.id} className="flex items-center gap-1 md:gap-2 flex-1">
+          <div className="flex min-w-0 flex-1 items-center" key={step.id}>
             <button
-              onClick={() => isClickable && onStepClick(step.id)}
-              disabled={!isClickable}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap
-                ${isActive ? "bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white shadow-lg shadow-[#27788e]/30 scale-105" : ""}
-                ${isCompleted ? "bg-teal-50 text-teal-700 hover:bg-teal-100" : ""}
-                ${!isActive && !isCompleted ? "bg-slate-100 text-slate-400" : ""}
-                ${isClickable ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+              type="button"
+              onClick={() => canGoBack && onStepClick(step.id)}
+              disabled={!canGoBack}
+              aria-current={active ? "step" : undefined}
+              className={`flex min-w-0 items-center gap-2 rounded-full px-2 py-1.5 text-left text-xs font-semibold transition-colors sm:gap-2.5 sm:px-3 sm:text-sm ${
+                active
+                  ? "text-[#1e355c]"
+                  : completed
+                    ? "cursor-pointer text-[#147e7d] hover:bg-[#eaf7f5]"
+                    : "text-slate-400"
+              }`}
             >
-              {isCompleted ? <CheckCircle2 className="w-3 h-3 text-teal-500" /> : step.icon}
-              <span className="hidden sm:inline">{step.label}</span>
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${
+                  active
+                    ? "bg-[#1e355c] text-white"
+                    : completed
+                      ? "bg-[#148f88] text-white"
+                      : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {completed ? <Check className="h-4 w-4" /> : index + 1}
+              </span>
+              <span className="truncate">{step.label}</span>
             </button>
-            {i < STEPS.length - 1 && (
-              <div
-                className={`h-0.5 flex-1 rounded-full transition-all ${
-                  i < currentIndex ? "bg-gradient-to-r from-teal-500 to-[#27788e]" : "bg-slate-200"
+            {index < STEPS.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={`mx-1 h-px flex-1 sm:mx-2 ${
+                  completed ? "bg-[#148f88]" : "bg-slate-200"
                 }`}
               />
             )}
           </div>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
-// ─── Location Search Component with Geoapify ──────────────────────────────
 function LocationSearch({
   label,
   placeholder,
-  value,
-  onChange,
-  onSelect,
-  icon,
+  initialValue,
+  searchOnMount = false,
+  onLocationSelect,
+  onLocationEdit,
   error,
-  initialQuery,
 }: {
   label: string;
   placeholder: string;
-  value: string;
-  onChange: (val: string) => void;
-  onSelect: (location: Location) => void;
-  icon: React.ReactNode;
+  initialValue: string;
+  searchOnMount?: boolean;
+  onLocationSelect: (location: Location) => void;
+  onLocationEdit: () => void;
   error?: string;
-  initialQuery?: string;
 }) {
-  const API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
-
+  const [query, setQuery] = useState(initialValue);
   const [suggestions, setSuggestions] = useState<Location[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(
-    Boolean(initialQuery && initialQuery.trim().length >= 2)
-  );
-  const [touched, setTouched] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [shouldSearch, setShouldSearch] = useState(searchOnMount);
+  const [searchError, setSearchError] = useState("");
+  const searchVersion = useRef(0);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  const suggestionsRef = useRef<HTMLDivElement>(null);
-
-  const searchLocations = useCallback(async (query: string) => {
-    if (query.trim().length < 2) {
-      setSuggestions([]);
-      return;
-    }
-
-    setIsLoading(true);
-
-    try {
-      setSuggestions(await searchGeoapifyPlaces(query, API_KEY));
-    } catch (err) {
-      console.error("Error fetching locations:", err);
-      setSuggestions([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [API_KEY]);
+  const handleQueryChange = (nextQuery: string) => {
+    setQuery(nextQuery);
+    setShouldSearch(true);
+    onLocationEdit();
+    setIsOpen(true);
+    setSearchError("");
+    setSuggestions([]);
+    setIsLoading(false);
+  };
 
   useEffect(() => {
-    const timer = setTimeout(() => searchLocations(value), 300);
-    return () => clearTimeout(timer);
-  }, [searchLocations, value]);
+    const trimmedQuery = query.trim();
+    if (!shouldSearch || trimmedQuery.length < 2) return;
+
+    const requestVersion = ++searchVersion.current;
+    const timeoutId = window.setTimeout(() => {
+      if (!GEOAPIFY_API_KEY) {
+        setSearchError("Location search is not configured.");
+        setSuggestions([]);
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      void searchGeoapifyPlaces(trimmedQuery, GEOAPIFY_API_KEY)
+        .then((locations) => {
+          if (requestVersion === searchVersion.current) {
+            setSuggestions(locations);
+            setSearchError("");
+          }
+        })
+        .catch((error: unknown) => {
+          if (requestVersion === searchVersion.current) {
+            console.error("Location search failed:", error);
+            setSuggestions([]);
+            setSearchError("Location search is unavailable. Please try again.");
+          }
+        })
+        .finally(() => {
+          if (requestVersion === searchVersion.current) setIsLoading(false);
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      searchVersion.current += 1;
+    };
+  }, [query, shouldSearch]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
-        suggestionsRef.current &&
-        !suggestionsRef.current.contains(event.target as Node)
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
       ) {
-        setShowSuggestions(false);
+        setIsOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const showError = touched && error && !value;
-
   return (
-    <div className="relative" ref={suggestionsRef}>
-      <label className="block text-slate-700 text-sm font-semibold mb-2">
-        {label} <span className="text-red-500">*</span>
+    <div className="relative min-w-0" ref={containerRef}>
+      <label className="mb-2 block text-sm font-semibold text-slate-700">
+        {label} <span className="text-rose-600">*</span>
       </label>
-
-      <div className="relative">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-          {icon}
-        </div>
-
+      <div
+        className={`flex h-12 items-center gap-3 rounded-xl border bg-white px-3 transition focus-within:ring-2 focus-within:ring-[#148f88]/20 ${
+          error
+            ? "border-rose-400 focus-within:border-rose-500"
+            : "border-slate-200 focus-within:border-[#148f88]"
+        }`}
+      >
+        <Search className="h-4 w-4 shrink-0 text-[#27788e]" />
         <input
-          ref={inputRef}
-          type="text"
-          value={value}
+          aria-label={label}
+          aria-invalid={Boolean(error)}
+          autoComplete="off"
+          className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+          onChange={(event) => handleQueryChange(event.target.value)}
+          onFocus={() => setIsOpen(true)}
           placeholder={placeholder}
-          onFocus={() => setShowSuggestions(true)}
-          onBlur={() => setTouched(true)}
-          onChange={(e) => {
-            onChange(e.target.value);
-            setShowSuggestions(true);
-          }}
-          className={`w-full pl-10 pr-10 py-3 rounded-xl border-2 outline-none transition-all ${
-            showError
-              ? "border-red-500 focus:border-red-500"
-              : "border-slate-200 focus:border-[#27788e]"
-          }`}
+          value={query}
         />
-
         {isLoading && (
-          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
-          </div>
+          <LoaderCircle aria-label="Searching locations" className="h-4 w-4 animate-spin text-[#27788e]" />
         )}
       </div>
-
-      {showError && (
-        <p className="mt-1 text-xs text-red-500 flex items-center gap-1">
-          <AlertCircle className="w-3 h-3" />
+      {error && (
+        <p className="mt-1.5 flex items-center gap-1 text-xs text-rose-600">
+          <AlertCircle className="h-3.5 w-3.5" />
           {error}
         </p>
       )}
-
-      {showSuggestions && suggestions.length > 0 && (
-        <div className="absolute z-50 mt-2 w-full max-h-72 overflow-y-auto rounded-xl border bg-white shadow-xl">
-          {suggestions.map((loc) => (
+      {searchError && !error && (
+        <p role="status" className="mt-1.5 text-xs text-amber-700">{searchError}</p>
+      )}
+      {isOpen && suggestions.length > 0 && (
+        <div className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+          {suggestions.map((location) => (
             <button
-              key={loc.id}
-              type="button"
+              className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[#edf8f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88]"
+              key={location.id}
               onClick={() => {
-                onSelect(loc);
-                onChange(loc.name);
-                setShowSuggestions(false);
-                setTouched(true);
+                setQuery(location.name);
+                setShouldSearch(false);
+                onLocationSelect(location);
+                setIsOpen(false);
               }}
-              className="flex w-full gap-3 px-4 py-3 hover:bg-slate-50 text-left"
+              type="button"
             >
-              <MapPin className="mt-1 h-4 w-4 text-slate-400 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm text-slate-800 truncate">
-                  {loc.name}
-                </p>
-                <p className="text-xs text-slate-500 truncate">
-                  {[loc.city, loc.state, loc.country].filter(Boolean).join(", ")}
-                </p>
-              </div>
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#148f88]" />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-slate-800">
+                  {location.name}
+                </span>
+                <span className="block truncate text-xs text-slate-500">
+                  {[location.city, location.state, location.country].filter(Boolean).join(", ")}
+                </span>
+              </span>
             </button>
           ))}
         </div>
@@ -291,725 +423,200 @@ function LocationSearch({
   );
 }
 
-// ─── Step 1: Trip Type ──────────────────────────────────────────────────────
-function TripTypeStep({ onContinue }: { onContinue: (type: TripType) => void }) {
-  const [tripType, setTripType] = useState<TripType>("one-way");
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4 }} className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl md:text-3xl font-bold text-[#1e355c]">Trip Type</h2>
-        <p className="text-slate-500 mt-1">Choose your travel style</p>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <button onClick={() => setTripType("one-way")} className={`p-6 rounded-2xl border-2 text-center transition-all ${tripType === "one-way" ? "border-[#27788e] bg-[#27788e]/5 shadow-lg" : "border-slate-200"}`}>
-          <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-3"><ArrowRight className="w-7 h-7 text-blue-600" /></div>
-          <h3 className="font-bold text-[#1e355c] text-lg">One Way</h3>
-          <p className="text-slate-500 text-sm mt-1">Single destination trip</p>
-          {tripType === "one-way" && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 bg-[#27788e] text-white rounded-full text-xs font-medium">
-              <CheckCircle2 className="w-3 h-3" /> Selected
-            </div>
-          )}
-        </button>
-        <button onClick={() => setTripType("round-trip")} className={`p-6 rounded-2xl border-2 text-center transition-all ${tripType === "round-trip" ? "border-[#27788e] bg-[#27788e]/5 shadow-lg" : "border-slate-200"}`}>
-          <div className="w-14 h-14 rounded-full bg-teal-50 flex items-center justify-center mx-auto mb-3"><ArrowLeftRight className="w-7 h-7 text-teal-600" /></div>
-          <h3 className="font-bold text-[#1e355c] text-lg">Round Trip</h3>
-          <p className="text-slate-500 text-sm mt-1">Return to starting point</p>
-          {tripType === "round-trip" && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 bg-[#27788e] text-white rounded-full text-xs font-medium">
-              <CheckCircle2 className="w-3 h-3" /> Selected
-            </div>
-          )}
-        </button>
-      </div>
-      <button onClick={() => onContinue(tripType)} className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white font-semibold shadow-lg hover:shadow-xl transition-all">
-        Continue <ArrowRight className="w-4 h-4" />
-      </button>
-    </motion.div>
-  );
-}
-
-// ─── Step 2: Destination ──────────────────────────────────────────────────────
-function DestinationStep({ 
-  onContinue, 
-  tripType, 
-  initialFrom, 
-  initialTo,
-  searchQuery 
-}: { 
-  onContinue: (data: { from: Location | null; to: Location | null }) => void; 
+function RouteStep({
+  origin,
+  destination,
+  tripType,
+  searchQuery,
+  onOriginChange,
+  onDestinationChange,
+  onTripTypeChange,
+  onContinue,
+}: {
+  origin: Location | null;
+  destination: Location | null;
   tripType: TripType;
-  initialFrom?: Location | null;
-  initialTo?: Location | null;
-  searchQuery?: string | null;
+  searchQuery: string | null;
+  onOriginChange: (location: Location | null) => void;
+  onDestinationChange: (location: Location | null) => void;
+  onTripTypeChange: (tripType: TripType) => void;
+  onContinue: () => void;
 }) {
-  const [fromLocation, setFromLocation] = useState<Location | null>(initialFrom || null);
-  const [toLocation, setToLocation] = useState<Location | null>(initialTo || null);
-  const [fromQuery, setFromQuery] = useState(initialFrom?.name || "");
-  const [toQuery, setToQuery] = useState(
-    initialTo?.name ||
-      (searchQuery && searchQuery.trim().length >= 2 ? searchQuery : "")
-  );
-  const [errors, setErrors] = useState<{ from?: string; to?: string }>({});
-
-  const validate = () => {
-    const newErrors: { from?: string; to?: string } = {};
-    if (!fromLocation) newErrors.from = "Please select a starting location";
-    if (!toLocation) newErrors.to = "Please select a destination";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
+  const [errors, setErrors] = useState<{ origin?: string; destination?: string }>({});
+  const [swapVersion, setSwapVersion] = useState(0);
 
   const handleContinue = () => {
-    if (validate() && fromLocation && toLocation) {
-      onContinue({ from: fromLocation, to: toLocation });
+    const nextErrors: { origin?: string; destination?: string } = {};
+    if (!origin) nextErrors.origin = "Choose a starting location from the suggestions.";
+    if (!destination) nextErrors.destination = "Choose a destination from the suggestions.";
+    if (origin && destination && sameLocation(origin, destination)) {
+      nextErrors.destination = "Origin and destination must be different.";
     }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length === 0) onContinue();
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4 }} className="space-y-6">
+    <section aria-labelledby="route-title" className="space-y-6">
       <div className="text-center">
-        <h2 className="text-2xl md:text-3xl font-bold text-[#1e355c]">Route Details</h2>
-        <p className="text-slate-500 mt-1">Enter your {tripType === "round-trip" ? "round trip" : "one way"} route</p>
-      </div>
-      <div className="space-y-4">
-        <div className="relative">
-          <div className="absolute -left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center z-10"><CircleDot className="w-3.5 h-3.5 text-white" /></div>
-          <div className="pl-6">
-            <LocationSearch 
-              label={tripType === "round-trip" ? "Starting Point" : "From"} 
-              placeholder="Enter origin location..." 
-              value={fromQuery} 
-              onChange={setFromQuery} 
-              onSelect={(loc) => { setFromLocation(loc); setFromQuery(loc.name); }} 
-              icon={<Navigation className="w-4 h-4" />}
-              error={errors.from}
-            />
-          </div>
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf7f5] text-[#148f88]">
+          <Navigation className="h-5 w-5" />
         </div>
-        <div className="relative">
-          <div className="absolute -left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center z-10"><Circle className="w-3.5 h-3.5 text-white" /></div>
-          <div className="pl-6">
-            <LocationSearch 
-              label={tripType === "round-trip" ? "Destination (Return Trip)" : "To"} 
-              placeholder="Enter destination..." 
-              value={toQuery} 
-              onChange={setToQuery} 
-              onSelect={(loc) => { setToLocation(loc); setToQuery(loc.name); }} 
-              icon={<MapPin className="w-4 h-4" />}
-              error={errors.to}
-              initialQuery={searchQuery || undefined}
-            />
-          </div>
-        </div>
-      </div>
-      <button 
-        disabled={!fromLocation || !toLocation} 
-        onClick={handleContinue} 
-        className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold transition-all ${fromLocation && toLocation ? "bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white shadow-lg hover:shadow-xl" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
-      >
-        Continue <ArrowRight className="w-4 h-4" />
-      </button>
-    </motion.div>
-  );
-}
-
-// ─── Step 3: Details ──────────────────────────────────────────────────────────
-function DetailsStep({ onContinue, initialDetails }: { 
-  onContinue: (d: { startDate: string; endDate: string; duration: number; isOneDayTrip: boolean; interests: string[] }) => void;
-  initialDetails?: { startDate: string; endDate: string; duration: number; isOneDayTrip: boolean; interests?: string[] };
-}) {
-  const today = new Date().toISOString().split('T')[0];
-  const [startDate, setStartDate] = useState(initialDetails?.startDate || today);
-  const [endDate, setEndDate] = useState(initialDetails?.endDate || "");
-  const [isOneDayTrip, setIsOneDayTrip] = useState(initialDetails?.isOneDayTrip || false);
-  const [interests, setInterests] = useState<string[]>(initialDetails?.interests || []);
-  const interestOptions = ["Culture & history", "Food", "Nature", "Adventure", "Shopping", "Art & museums", "Nightlife", "Relaxation"];
-  const [errors, setErrors] = useState<{ startDate?: string; endDate?: string }>({});
-
-  const duration = isOneDayTrip
-    ? 1
-    : startDate && endDate
-      ? Math.ceil(
-          Math.abs(new Date(endDate).getTime() - new Date(startDate).getTime()) /
-            (1000 * 60 * 60 * 24)
-        ) + 1
-      : initialDetails?.duration || 1;
-
-  const validate = () => {
-    const newErrors: { startDate?: string; endDate?: string } = {};
-    if (!startDate) newErrors.startDate = "Start date is required";
-    if (!endDate && !isOneDayTrip) newErrors.endDate = "End date is required";
-    if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
-      newErrors.endDate = "End date must be after start date";
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleContinue = () => {
-    if (validate()) {
-      onContinue({ 
-        startDate, 
-        endDate: isOneDayTrip ? startDate : endDate, 
-        duration: isOneDayTrip ? 1 : duration, 
-        isOneDayTrip,
-        interests,
-      });
-    }
-  };
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4 }} className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl md:text-3xl font-bold text-[#1e355c]">Trip Details</h2>
-        <p className="text-slate-500 mt-1">Set your travel dates</p>
-      </div>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-200">
-          <div className="flex items-center gap-3">
-            <Clock className="w-5 h-5 text-[#27788e]" />
-            <div><p className="font-semibold text-slate-700 text-sm">1 Day Trip</p></div>
-          </div>
-          <button 
-            onClick={() => { 
-              setIsOneDayTrip(!isOneDayTrip); 
-              if (!isOneDayTrip) {
-                setEndDate(startDate);
-              }
-            }} 
-            className={`relative w-12 h-6 rounded-full transition-all ${isOneDayTrip ? "bg-[#27788e]" : "bg-slate-300"}`}
-          >
-            <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${isOneDayTrip ? "right-0.5" : "left-0.5"}`} />
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-slate-700 text-sm font-semibold mb-2">Start Date <span className="text-red-500">*</span></label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input 
-                type="date" 
-                value={startDate} 
-                min={today} 
-                onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(""); }} 
-                className={`w-full pl-10 pr-3 py-3 rounded-xl border-2 outline-none transition-all ${
-                  errors.startDate ? "border-red-500 focus:border-red-500" : "border-slate-200 focus:border-[#27788e]"
-                }`}
-              />
-            </div>
-            {errors.startDate && <p className="mt-1 text-xs text-red-500">{errors.startDate}</p>}
-          </div>
-          <div>
-            <label className="block text-slate-700 text-sm font-semibold mb-2">End Date {!isOneDayTrip && <span className="text-red-500">*</span>}</label>
-            <div className="relative">
-              <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input 
-                type="date" 
-                value={endDate} 
-                min={startDate || today} 
-                disabled={isOneDayTrip}
-                onChange={(e) => setEndDate(e.target.value)} 
-                className={`w-full pl-10 pr-3 py-3 rounded-xl border-2 outline-none transition-all ${
-                  isOneDayTrip ? "bg-slate-50 cursor-not-allowed" : ""
-                } ${
-                  errors.endDate ? "border-red-500 focus:border-red-500" : "border-slate-200 focus:border-[#27788e]"
-                }`}
-              />
-            </div>
-            {errors.endDate && <p className="mt-1 text-xs text-red-500">{errors.endDate}</p>}
-          </div>
-        </div>
-        {!isOneDayTrip && duration > 0 && (
-          <div className="text-center p-2 bg-blue-50 rounded-xl">
-            <p className="text-sm text-slate-600">Duration: <span className="font-bold text-[#1e355c]">{duration} day{duration > 1 ? "s" : ""}</span></p>
-          </div>
-        )}
-        <div>
-          <p className="block text-slate-700 text-sm font-semibold mb-2">What are you interested in?</p>
-          <div className="flex flex-wrap gap-2">
-            {interestOptions.map((interest) => {
-              const selected = interests.includes(interest);
-              return <button key={interest} type="button" aria-pressed={selected}
-                onClick={() => setInterests((current) => selected ? current.filter((item) => item !== interest) : [...current, interest])}
-                className={`rounded-full border px-3 py-2 text-sm transition-colors ${selected ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600 hover:border-blue-300"}`}>
-                {interest}
-              </button>;
-            })}
-          </div>
-        </div>
-      </div>
-      <button 
-        onClick={handleContinue} 
-        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white font-semibold shadow-lg hover:shadow-xl transition-all"
-      >
-        Continue <ArrowRight className="w-4 h-4" />
-      </button>
-    </motion.div>
-  );
-}
-
-// ─── Step 4: Style & Cost Estimate ────────────────────────────────────────────
-function StyleStep({ 
-  onContinue, origin, destination, originCountry, initialTransport
-}: { 
-  onContinue: (style: Record<string, string>) => void;
-  origin: Location | null; destination: Location | null; originCountry: string;
-  initialTransport?: string;
-}) {
-  const [transport, setTransport] = useState(initialTransport || "flight");
-  const [hasUserSelectedTransport, setHasUserSelectedTransport] = useState(Boolean(initialTransport));
-
-  const CURRENCY_MAP: Record<string, string> = {
-    "USA": "$", "United States": "$", "India": "₹", "UK": "£", "United Kingdom": "£", 
-    "France": "€", "Germany": "€", "Japan": "¥", "Australia": "A$"
-  };
-  const symbol = CURRENCY_MAP[originCountry] || "$";
-  const rateMultiplier = symbol === "₹" ? 83 : (symbol === "€" ? 0.9 : (symbol === "£" ? 0.8 : 1));
-
-  const { distance, recommendedMode, travelTimes, travelCosts } = useMemo<TravelEstimates>(() => {
-    if (origin?.lat && origin?.lng && destination?.lat && destination?.lng) {
-      const dist = getDistanceInKm(origin.lat, origin.lng, destination.lat, destination.lng);
-      const formatTime = (hours: number) => {
-        const h = Math.floor(hours);
-        const m = Math.round((hours - h) * 60);
-        return h === 0 ? `${m}m` : `${h}h ${m}m`;
-      };
-
-      const times: Record<string, string> = {};
-      const costs: Record<string, {min: number, max: number}> = {};
-
-      TRANSPORT_OPTIONS.forEach(opt => {
-        const timeHours = dist / (opt.speedKmh || 100) + (opt.id === "flight" ? 2 : 0.5);
-        times[opt.id] = formatTime(timeHours);
-        
-        const baseCost = dist * (opt.costPerKm || 0.05) * rateMultiplier;
-        costs[opt.id] = { 
-          min: Math.round(baseCost * 0.8), 
-          max: Math.round(baseCost * 1.2) 
-        };
-      });
-
-      const recommended = dist < 50 ? "bike" : dist < 200 ? "car" : dist < 600 ? "train" : "flight";
-      return { distance: dist, recommendedMode: recommended, travelTimes: times, travelCosts: costs };
-    }
-    return {
-      distance: null,
-      recommendedMode: "flight",
-      travelTimes: {},
-      travelCosts: {},
-    };
-  }, [origin?.lat, origin?.lng, destination?.lat, destination?.lng, rateMultiplier]);
-
-  const selectedTransport = hasUserSelectedTransport ? transport : recommendedMode;
-
-  const handleTransportSelect = (mode: string) => {
-    setHasUserSelectedTransport(true);
-    setTransport(mode);
-  };
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4 }} className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl md:text-3xl font-bold text-[#1e355c]">Transportation</h2>
-        <p className="text-slate-500 mt-1">Select your preferred way to travel</p>
-        {distance && (
-          <p className="text-sm text-slate-400 mt-2">Distance: <span className="font-semibold">{Math.round(distance)} km</span></p>
-        )}
+        <h2 className="text-xl font-bold text-[#1e355c] sm:text-2xl" id="route-title">
+          Trip Route
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">Choose your trip type and locations</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {TRANSPORT_OPTIONS.map(opt => {
-          const active = selectedTransport === opt.id;
-          const isRecommended = recommendedMode === opt.id;
-          const costs = travelCosts[opt.id];
-          const time = travelTimes[opt.id];
-          
+      <div className="grid gap-3 sm:grid-cols-2">
+        {([
+          ["one-way", "One Way", "Travel to one destination", ArrowRight],
+          ["round-trip", "Round Trip", "Return to your starting point", ArrowLeftRight],
+        ] as const).map(([id, label, description, Icon]) => {
+          const selected = tripType === id;
           return (
             <button
-              key={opt.id}
+              aria-pressed={selected}
+              className={`relative flex min-h-24 items-center gap-4 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88] ${
+                selected
+                  ? "border-[#148f88] bg-[#edf8f6] shadow-sm"
+                  : "border-slate-200 bg-white hover:border-[#9bcfca]"
+              }`}
+              key={id}
+              onClick={() => onTripTypeChange(id)}
               type="button"
-              onClick={(event) => { event.preventDefault(); handleTransportSelect(opt.id); }}
-              className={`relative p-4 rounded-xl text-center transition-all border-2
-                ${active ? "border-[#27788e] bg-[#27788e]/5 shadow-md" : "border-slate-100 hover:border-slate-200"}`}
             >
-              {isRecommended && (
-                <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#14b8a6] text-white text-[10px] font-bold rounded-full uppercase whitespace-nowrap shadow-sm">
-                  Best Option
-                </div>
-              )}
-              <div className={`flex justify-center mb-2 ${active ? "text-[#27788e]" : "text-slate-400"}`}>{opt.icon}</div>
-              <div className={`font-semibold text-sm ${active ? "text-[#1e355c]" : "text-slate-600"}`}>{opt.label}</div>
-              
-              <div className="text-[#14b8a6] font-semibold text-xs mt-1">
-                {time ? `${time} • ` : ""}
-                {costs && costs.max > 0 ? `${symbol}${costs.min} - ${symbol}${costs.max}` : (costs ? "Free" : opt.desc)}
-              </div>
-              {active && (
-                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 bg-[#27788e] text-white rounded-full text-[9px] font-medium">
-                  <CheckCircle2 className="w-2.5 h-2.5" /> Selected
-                </div>
-              )}
+              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                selected ? "bg-[#148f88] text-white" : "bg-slate-100 text-slate-600"
+              }`}>
+                <Icon className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-[#1e355c]">{label}</span>
+                <span className="mt-0.5 block text-xs text-slate-500">{description}</span>
+              </span>
+              {selected && <CheckCircle2 className="h-5 w-5 shrink-0 text-[#148f88]" />}
             </button>
           );
         })}
       </div>
 
-      <button 
-        onClick={() => onContinue({ transport: selectedTransport })}
-        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[#1e355c] to-[#27788e] text-white font-semibold shadow-lg hover:shadow-xl transition-all"
+      <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+        <LocationSearch
+          error={errors.origin}
+          initialValue={origin?.name ?? ""}
+          key={`origin-${swapVersion}`}
+          label="From"
+          onLocationEdit={() => {
+            onOriginChange(null);
+            setErrors((current) => ({ ...current, origin: undefined }));
+          }}
+          onLocationSelect={(location) => {
+            onOriginChange(location);
+            setErrors((current) => ({ ...current, origin: undefined }));
+          }}
+          placeholder="Search starting location"
+        />
+
+        <div className="flex justify-center">
+          <button
+            aria-label="Swap origin and destination"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#1e355c] shadow-sm transition hover:border-[#148f88] hover:text-[#148f88] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88]"
+            onClick={() => {
+              onOriginChange(destination);
+              onDestinationChange(origin);
+              setSwapVersion((version) => version + 1);
+              setErrors({});
+            }}
+            type="button"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <LocationSearch
+          error={errors.destination}
+          initialValue={destination?.name ?? searchQuery ?? ""}
+          searchOnMount={!destination && Boolean(searchQuery)}
+          key={`destination-${swapVersion}`}
+          label="To"
+          onLocationEdit={() => {
+            onDestinationChange(null);
+            setErrors((current) => ({ ...current, destination: undefined }));
+          }}
+          onLocationSelect={(location) => {
+            onDestinationChange(location);
+            setErrors((current) => ({ ...current, destination: undefined }));
+          }}
+          placeholder="Search destination"
+        />
+      </div>
+
+      <p className="rounded-xl bg-[#edf8f6] px-4 py-3 text-xs leading-5 text-[#355b63]">
+        {tripType === "round-trip"
+          ? "Round trip: you’ll return to your starting location without entering it again."
+          : "One way: travel from your starting location to your destination."}
+        <span className="mt-1 block text-slate-500">
+          Location picking from Explore Map is not available yet; use location search above.
+        </span>
+      </p>
+
+      <button
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1e355c] to-[#148f88] px-5 font-semibold text-white shadow-md transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88] focus-visible:ring-offset-2"
+        onClick={handleContinue}
+        type="button"
       >
-        Continue <ArrowRight className="w-4 h-4" />
+        Continue <ArrowRight className="h-4 w-4" />
       </button>
-    </motion.div>
+    </section>
   );
 }
 
-// ─── Step 5: Review ──────────────────────────────────────────────────────────
-function ReviewStep({ 
-  tripType, from, to, details, style, onGenerate 
-}: { 
-  tripType: TripType; from: Location | null; to: Location | null;
-  details: { startDate: string; endDate: string; duration: number; isOneDayTrip: boolean };
-  style: Record<string, string>; onGenerate: () => void;
-}) {
-  const transportLabel = TRANSPORT_OPTIONS.find(t => t.id === style.transport)?.label || style.transport;
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.4 }} className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl md:text-3xl font-bold text-[#1e355c]">Ready to Go!</h2>
-        <p className="text-slate-500 mt-1">Review your trip details before generating</p>
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-          <span className="text-sm text-slate-600">Trip Type</span>
-          <span className="font-semibold text-[#1e355c] capitalize">{tripType === "round-trip" ? "Round Trip" : "One Way"}</span>
-        </div>
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-          <span className="text-sm text-slate-600">Route</span>
-          <span className="font-semibold text-[#1e355c]">{from?.name} → {to?.name}</span>
-        </div>
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-          <span className="text-sm text-slate-600">Duration</span>
-          <span className="font-semibold text-[#1e355c]">{details.isOneDayTrip ? "1 Day Trip" : `${details.duration} Days`}</span>
-        </div>
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-          <span className="text-sm text-slate-600">Dates</span>
-          <span className="font-semibold text-[#1e355c]">
-            {new Date(details.startDate).toLocaleDateString()} - {new Date(details.endDate).toLocaleDateString()}
-          </span>
-        </div>
-        <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-          <span className="text-sm text-slate-600">Transport</span>
-          <span className="font-semibold text-[#1e355c] capitalize">{transportLabel}</span>
-        </div>
-      </div>
-
-      <button 
-        onClick={onGenerate} 
-        className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl bg-gradient-to-r from-[#14b8a6] to-[#27788e] text-white font-bold text-lg shadow-xl hover:shadow-2xl transition-all"
-      >
-        <Sparkles className="w-5 h-5" /> Generate Itinerary <ArrowRight className="w-5 h-5" />
-      </button>
-    </motion.div>
-  );
-}
-
-// ─── Generating Screen ──────────────────────────────────────────────────────
-function GeneratingScreen() {
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    const interval = setInterval(() => setProgress(p => Math.min(p + 2, 100)), 100);
-    return () => clearInterval(interval);
-  }, []);
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-12 space-y-8">
-      <div className="relative w-32 h-32">
-        <motion.div className="absolute inset-0 rounded-full border-4 border-[#14b8a6]/30" animate={{ scale: [1, 1.4, 1], opacity: [0.6, 0, 0.6] }} transition={{ duration: 2, repeat: Infinity }} />
-        <motion.div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#1e355c] to-[#27788e] flex items-center justify-center shadow-xl" animate={{ rotate: 360 }} transition={{ duration: 4, repeat: Infinity, ease: "linear" }}>
-          <Sparkles className="w-12 h-12 text-white" />
-        </motion.div>
-      </div>
-      <div className="text-center">
-        <h3 className="text-xl font-bold text-[#1e355c]">Creating Your Itinerary</h3>
-        <p className="text-slate-500 text-sm">Our AI is crafting the perfect trip for you...</p>
-      </div>
-      <div className="w-64 space-y-2">
-        <div className="flex justify-between text-xs text-slate-400"><span>Progress</span><span className="font-semibold text-[#14b8a6]">{Math.round(progress)}%</span></div>
-        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-          <motion.div className="h-full rounded-full bg-gradient-to-r from-[#14b8a6] to-[#27788e]" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── Main Page ────────────────────────────────────────────────────────────────
-function CreateTripPageContent() {
-  const searchParams = useSearchParams();
-  const searchQuery = searchParams.get('search');
-  const savedSnapshot = useSyncExternalStore(
-    subscribeToTripStorage,
-    getTripStorageSnapshot,
-    getServerTripStorageSnapshot
-  );
-
-  useEffect(() => {
-    if (savedSnapshot === "clear") {
-      sessionStorage.removeItem("clearTripData");
-      TRIP_STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
-      window.dispatchEvent(new Event(tripStorageChangeEvent));
-    }
-  }, [savedSnapshot]);
-
-  if (!savedSnapshot || savedSnapshot === "clear") {
-    return <div className="min-h-screen bg-[#f8fafb] p-4 md:p-6"><div className="max-w-3xl mx-auto text-center py-20 text-slate-500">Loading trip builder...</div></div>;
-  }
-
-  let initialData: SavedTripData;
-  try {
-    initialData = parseSavedTripData(savedSnapshot);
-  } catch {
-    initialData = {
-      fromLocation: null,
-      toLocation: null,
-      details: null,
-      style: null,
-      tripType: "one-way",
-    };
-  }
-
-  return <CreateTripWizard initialData={initialData} searchQuery={searchQuery} />;
-}
-
-function CreateTripWizard({
-  initialData,
-  searchQuery,
+function EstimatePanel({
+  estimateState,
+  mode,
 }: {
-  initialData: SavedTripData;
-  searchQuery: string | null;
+  estimateState: EstimateState;
+  mode: TransportMode;
 }) {
-  const [step, setStep] = useState<Step>(
-    searchQuery && searchQuery.trim().length >= 2 ? "destination" : "trip-type"
-  );
-  const [tripType, setTripType] = useState<TripType>(initialData.tripType);
-  const [fromLocation, setFromLocation] = useState<Location | null>(initialData.fromLocation);
-  const [toLocation, setToLocation] = useState<Location | null>(initialData.toLocation);
-  const [details, setDetails] = useState<SavedTripData["details"]>(initialData.details);
-  const [style, setStyle] = useState<Record<string, string> | null>(initialData.style);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (fromLocation) sessionStorage.setItem('fromLocation', JSON.stringify(fromLocation));
-    if (toLocation) sessionStorage.setItem('toLocation', JSON.stringify(toLocation));
-    if (details) sessionStorage.setItem('details', JSON.stringify(details));
-    if (style) sessionStorage.setItem('style', JSON.stringify(style));
-    if (tripType) sessionStorage.setItem('tripType', tripType);
-  }, [fromLocation, toLocation, details, style, tripType]);
-
-  const handleContinue = () => {
-    const steps: Step[] = ["trip-type", "destination", "details", "style", "review"];
-    const currentIndex = steps.indexOf(step);
-    if (currentIndex < steps.length - 1) { 
-      setStep(steps[currentIndex + 1]); 
-      window.scrollTo({ top: 0, behavior: "smooth" }); 
-    }
-  };
-
-  const handleBack = () => {
-    const steps: Step[] = ["trip-type", "destination", "details", "style", "review"];
-    const currentIndex = steps.indexOf(step);
-    if (currentIndex > 0) { 
-      setStep(steps[currentIndex - 1]); 
-      window.scrollTo({ top: 0, behavior: "smooth" }); 
-    }
-  };
-
-  const handleStepClick = (targetStep: Step) => {
-    const steps: Step[] = ["trip-type", "destination", "details", "style", "review"];
-    const currentIndex = steps.indexOf(step);
-    const targetIndex = steps.indexOf(targetStep);
-    if (targetIndex <= currentIndex) { 
-      setStep(targetStep); 
-      window.scrollTo({ top: 0, behavior: "smooth" }); 
-    }
-  };
-
-  const handleGenerate = async () => {
-    setIsGenerating(true);
-    try {
-      const tripData = {
-        trip_type: tripType,
-        origin_name: fromLocation?.name || null,
-        origin_lat: fromLocation?.lat || null,
-        origin_lng: fromLocation?.lng || null,
-        destination_name: toLocation?.name || "Unknown",
-        destination_lat: toLocation?.lat || null,
-        destination_lng: toLocation?.lng || null,
-        start_date: details?.startDate || null,
-        end_date: details?.endDate || null,
-        trip_days: details?.duration || 1,
-        travel_mode: style?.transport || "flight",
-        interests: details?.interests || [],
-        status: "planning",
-      };
-
-      const response = await fetch('/api/trips', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tripData),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => null);
-        const errorMessage = typeof errorData?.error === "string"
-          ? errorData.error
-          : typeof errorData?.error?.message === "string"
-            ? errorData.error.message
-            : "Failed to generate and save the itinerary. Please try again.";
-        throw new Error(errorMessage);
-      }
-      
-      const data = await response.json();
-      
-      // ─── CLEAR ALL SESSION STORAGE DATA ───
-      // Set a flag to clear data on next load
-      sessionStorage.setItem('clearTripData', 'true');
-      
-      // Also clear current session data
-      const keysToRemove = ['fromLocation', 'toLocation', 'details', 'style', 'tripType'];
-      keysToRemove.forEach(key => sessionStorage.removeItem(key));
-      
-      // Reset state
-      setFromLocation(null);
-      setToLocation(null);
-      setDetails(null);
-      setStyle(null);
-      setTripType("one-way");
-      setStep("trip-type");
-      
-      if (data.trip && data.trip.id) {
-        router.push(`/itinerary/${data.trip.id}`);
-      }
-    } catch (error) {
-      console.error("❌ Error generating trip:", error);
-      alert(error instanceof Error ? error.message : "Failed to generate trip");
-      setIsGenerating(false);
-    }
-  };
-
-  if (isGenerating) {
-    return (
-      <div className="min-h-screen bg-[#f8fafb] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8">
-          <GeneratingScreen />
-        </div>
-      </div>
-    );
-  }
-
-  const currentIndex = STEPS.findIndex(s => s.id === step);
+  const selectedMode = TRANSPORT_OPTIONS.find((option) => option.id === mode);
 
   return (
-    <div className="min-h-screen bg-[#f8fafb] p-4 md:p-6">
-      <div className="max-w-3xl mx-auto">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-[#1e355c] tracking-tight">
-            Create Your <span className="bg-gradient-to-r from-blue-600 to-teal-500 bg-clip-text text-transparent">Perfect Trip</span>
-          </h1>
-          <p className="text-slate-500 text-sm mt-1">Let AI craft a personalized itinerary just for you</p>
-        </div>
-
-        <div className="bg-white rounded-2xl shadow-lg p-4 mb-6">
-          <StepProgress current={step} onStepClick={handleStepClick} />
-        </div>
-
-        <div className="bg-white rounded-3xl shadow-2xl shadow-slate-200/50 p-6 md:p-8">
-          <AnimatePresence mode="wait">
-            {step === "trip-type" && (
-              <TripTypeStep 
-                key="trip-type" 
-                onContinue={(type) => { 
-                  setTripType(type); 
-                  handleContinue(); 
-                }} 
-              />
-            )}
-            {step === "destination" && (
-              <DestinationStep 
-                key="destination" 
-                tripType={tripType} 
-                initialFrom={fromLocation}
-                initialTo={toLocation}
-                searchQuery={searchQuery}
-                onContinue={(d) => { 
-                  setFromLocation(d.from); 
-                  setToLocation(d.to); 
-                  handleContinue(); 
-                }} 
-              />
-            )}
-            {step === "details" && (
-              <DetailsStep 
-                key="details" 
-                initialDetails={details || undefined}
-                onContinue={(d) => { 
-                  setDetails(d); 
-                  handleContinue(); 
-                }} 
-              />
-            )}
-            {step === "style" && (
-              <StyleStep 
-                key="style" 
-                origin={fromLocation} 
-                destination={toLocation} 
-                originCountry={fromLocation?.country || "USA"} 
-                initialTransport={style?.transport}
-                onContinue={(s) => { 
-                  setStyle(s); 
-                  handleContinue(); 
-                }} 
-              />
-            )}
-            {step === "review" && (
-              <ReviewStep 
-                key="review" 
-                tripType={tripType} 
-                from={fromLocation} 
-                to={toLocation} 
-                details={details!} 
-                style={style!} 
-                onGenerate={handleGenerate} 
-              />
-            )}
-          </AnimatePresence>
-
-          {currentIndex > 0 && step !== "review" && !isGenerating && (
-            <div className="flex items-center justify-between mt-6 pt-6 border-t border-slate-100">
-              <button 
-                onClick={handleBack} 
-                className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded-xl transition-all text-sm font-medium"
-              >
-                <ArrowLeft className="w-4 h-4" /> Back
-              </button>
-              <div className="text-xs text-slate-400">Step {currentIndex + 1} of {STEPS.length}</div>
-            </div>
+    <div className="rounded-2xl border border-[#dceaf2] bg-gradient-to-br from-[#eef5fc] to-[#edf8f6] p-4 sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#27788e] shadow-sm">
+          <Navigation className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold text-[#1e355c]">
+            Estimated Distance &amp; Time{selectedMode ? ` (by ${selectedMode.label})` : ""}
+          </h3>
+          {estimateState.status === "loading" && (
+            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600" role="status">
+              <LoaderCircle className="h-4 w-4 animate-spin text-[#148f88]" />
+              Updating route estimate…
+            </p>
           )}
-          {step === "review" && !isGenerating && (
-            <div className="flex items-center justify-between mt-6 pt-6 border-t border-slate-100">
-              <button 
-                onClick={handleBack} 
-                className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded-xl transition-all text-sm font-medium"
-              >
-                <ArrowLeft className="w-4 h-4" /> Back to Edit
-              </button>
-              <div className="text-xs text-slate-400">Ready to generate</div>
-            </div>
+          {estimateState.status === "ready" && (
+            <>
+              <p className="mt-2 text-lg font-bold text-[#1e355c]">
+                {formatDistance(estimateState.estimate.distanceKm)}{" "}
+                <span className="text-slate-400">·</span>{" "}
+                {formatDuration(estimateState.estimate.durationMinutes)}
+              </p>
+              {(mode === "bus" || mode === "train") && (
+                <p className="mt-1 text-xs leading-5 text-slate-600">
+                  Uses available public-transit routing; the route may combine bus, rail, and walking.
+                  It is not a bus-only or train-only guarantee.
+                </p>
+              )}
+            </>
+          )}
+          {estimateState.status === "unavailable" && (
+            <p className="mt-2 flex items-start gap-2 text-sm text-slate-600" role="status">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#27788e]" />
+              <span>{estimateState.message}</span>
+            </p>
           )}
         </div>
       </div>
@@ -1017,9 +624,717 @@ function CreateTripWizard({
   );
 }
 
+function DetailsStep({
+  initialDetails,
+  transportMode,
+  onTransportModeChange,
+  estimateState,
+  onBack,
+  onContinue,
+}: {
+  initialDetails: TripDetails | null;
+  transportMode: TransportMode;
+  onTransportModeChange: (mode: TransportMode) => void;
+  estimateState: EstimateState;
+  onBack: () => void;
+  onContinue: (details: TripDetails) => void;
+}) {
+  const today = getLocalDateString();
+  const defaultStartDate = initialDetails?.startDate || today;
+  const [startDate, setStartDate] = useState(defaultStartDate);
+  const [endDate, setEndDate] = useState(
+    initialDetails?.endDate || addDays(defaultStartDate, 1)
+  );
+  const [isOneDayTrip, setIsOneDayTrip] = useState(
+    initialDetails?.isOneDayTrip ?? true
+  );
+  const [errors, setErrors] = useState<{ startDate?: string; endDate?: string }>({});
+  const duration = isOneDayTrip ? 1 : getDurationInDays(startDate, endDate);
+
+  const handleContinue = () => {
+    const nextErrors: { startDate?: string; endDate?: string } = {};
+    if (!startDate) nextErrors.startDate = "Start date is required.";
+    if (!isOneDayTrip && !endDate) nextErrors.endDate = "End date is required.";
+    if (!isOneDayTrip && startDate && endDate && endDate < startDate) {
+      nextErrors.endDate = "End date cannot be earlier than the start date.";
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const tripEndDate = isOneDayTrip ? startDate : endDate;
+    onContinue({
+      startDate,
+      endDate: tripEndDate,
+      duration: isOneDayTrip ? 1 : getDurationInDays(startDate, tripEndDate),
+      isOneDayTrip,
+    });
+  };
+
+  return (
+    <section aria-labelledby="details-title" className="space-y-6">
+      <div className="text-center">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf7f5] text-[#148f88]">
+          <CalendarDays className="h-5 w-5" />
+        </div>
+        <h2 className="text-xl font-bold text-[#1e355c] sm:text-2xl" id="details-title">
+          Trip Details
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">Set your dates and how you’ll travel</p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div>
+          <label className="mb-2 block text-sm font-semibold text-slate-700" htmlFor="trip-start-date">
+            Start Date <span className="text-rose-600">*</span>
+          </label>
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#27788e]" />
+            <input
+              aria-invalid={Boolean(errors.startDate)}
+              className={`h-12 w-full rounded-xl border bg-white pl-10 pr-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-[#148f88]/20 ${
+                errors.startDate ? "border-rose-400" : "border-slate-200 focus:border-[#148f88]"
+              }`}
+              id="trip-start-date"
+              min={today}
+              onChange={(event) => {
+                const nextStartDate = event.target.value;
+                setStartDate(nextStartDate);
+                if (!isOneDayTrip && endDate < nextStartDate) setEndDate(nextStartDate);
+                setErrors((current) => ({ ...current, startDate: undefined, endDate: undefined }));
+              }}
+              type="date"
+              value={startDate}
+            />
+          </div>
+          {errors.startDate && <p className="mt-1.5 text-xs text-rose-600">{errors.startDate}</p>}
+        </div>
+        <button
+          aria-checked={isOneDayTrip}
+          className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88]"
+          onClick={() => {
+            const nextValue = !isOneDayTrip;
+            if (!nextValue && endDate < startDate) setEndDate(addDays(startDate, 1));
+            setIsOneDayTrip(nextValue);
+            setErrors((current) => ({ ...current, endDate: undefined }));
+          }}
+          role="switch"
+          type="button"
+        >
+          One-Day Trip
+          <span className={`relative h-6 w-11 rounded-full transition-colors ${isOneDayTrip ? "bg-[#148f88]" : "bg-slate-300"}`}>
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${isOneDayTrip ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+          </span>
+        </button>
+      </div>
+
+      {!isOneDayTrip && (
+        <div>
+          <label className="mb-2 block text-sm font-semibold text-slate-700" htmlFor="trip-end-date">
+            End Date <span className="text-rose-600">*</span>
+          </label>
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#27788e]" />
+            <input
+              aria-invalid={Boolean(errors.endDate)}
+              className={`h-12 w-full rounded-xl border bg-white pl-10 pr-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-[#148f88]/20 ${
+                errors.endDate ? "border-rose-400" : "border-slate-200 focus:border-[#148f88]"
+              }`}
+              id="trip-end-date"
+              min={startDate || today}
+              onChange={(event) => {
+                setEndDate(event.target.value);
+                setErrors((current) => ({ ...current, endDate: undefined }));
+              }}
+              type="date"
+              value={endDate}
+            />
+          </div>
+          {errors.endDate && <p className="mt-1.5 text-xs text-rose-600">{errors.endDate}</p>}
+        </div>
+      )}
+
+      <p className="rounded-xl bg-[#edf8f6] px-4 py-3 text-sm text-[#355b63]">
+        Your trip is planned for{" "}
+        <strong className="font-bold text-[#1e355c]">
+          {duration || 0} day{duration === 1 ? "" : "s"}
+        </strong>
+        {startDate && ` (${formatDate(startDate)}${isOneDayTrip ? "" : ` – ${formatDate(endDate)}`})`}.
+      </p>
+
+      <div>
+        <h3 className="mb-3 text-sm font-bold text-[#1e355c]">Transportation Mode</h3>
+        <p className="mb-3 text-xs text-slate-500">Choose how you plan to travel</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {TRANSPORT_OPTIONS.map(({ id, label, description, icon: Icon }) => {
+            const selected = id === transportMode;
+            return (
+              <button
+                aria-pressed={selected}
+                className={`relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88] ${
+                  selected
+                    ? "border-[#148f88] bg-[#edf8f6] shadow-sm"
+                    : "border-slate-200 bg-white hover:border-[#9bcfca]"
+                }`}
+                key={id}
+                onClick={() => onTransportModeChange(id)}
+                type="button"
+              >
+                {selected && <CheckCircle2 className="absolute right-2 top-2 h-4 w-4 text-[#148f88]" />}
+                <Icon className={`h-6 w-6 ${selected ? "text-[#148f88]" : "text-[#1e355c]"}`} />
+                <span className="font-bold text-[#1e355c]">{label}</span>
+                <span className="text-[11px] text-slate-500">{description}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <EstimatePanel estimateState={estimateState} mode={transportMode} />
+
+      <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-5">
+        <button
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-[#1e355c]"
+          onClick={onBack}
+          type="button"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
+        <button
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1e355c] to-[#148f88] px-6 text-sm font-semibold text-white shadow-md transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88] focus-visible:ring-offset-2"
+          onClick={handleContinue}
+          type="button"
+        >
+          Continue <ArrowRight className="h-4 w-4" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ReviewCard({
+  title,
+  icon: Icon,
+  onEdit,
+  children,
+}: {
+  title: string;
+  icon: typeof MapPin;
+  onEdit: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 font-bold text-[#1e355c]">
+          <Icon className="h-4 w-4 text-[#148f88]" />
+          {title}
+        </h3>
+        <button
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#1e355c] hover:bg-[#edf8f6] hover:text-[#148f88]"
+          onClick={onEdit}
+          type="button"
+        >
+          <Pencil className="h-3.5 w-3.5" /> Edit
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ReviewStep({
+  tripType,
+  origin,
+  destination,
+  details,
+  transportMode,
+  estimateState,
+  isGenerating,
+  error,
+  onEditRoute,
+  onEditDetails,
+  onGenerate,
+  onBack,
+}: {
+  tripType: TripType;
+  origin: Location;
+  destination: Location;
+  details: TripDetails;
+  transportMode: TransportMode;
+  estimateState: EstimateState;
+  isGenerating: boolean;
+  error: string;
+  onEditRoute: () => void;
+  onEditDetails: () => void;
+  onGenerate: () => void;
+  onBack: () => void;
+}) {
+  const modeName = TRANSPORT_OPTIONS.find((option) => option.id === transportMode)?.label ?? transportMode;
+
+  return (
+    <section aria-labelledby="review-title" className="space-y-5">
+      <div className="text-center">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf7f5] text-[#148f88]">
+          <CheckCircle2 className="h-5 w-5" />
+        </div>
+        <h2 className="text-xl font-bold text-[#1e355c] sm:text-2xl" id="review-title">
+          Review Your Trip
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">Check the details before generating your itinerary</p>
+      </div>
+
+      <ReviewCard icon={MapPin} onEdit={onEditRoute} title="Route">
+        <dl className="space-y-2 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-500">Trip type</dt>
+            <dd className="font-semibold text-slate-800">{tripType === "round-trip" ? "Round Trip" : "One Way"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-500">From</dt>
+            <dd className="break-words font-semibold text-slate-800">{origin.name}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-500">To</dt>
+            <dd className="break-words font-semibold text-slate-800">{destination.name}</dd>
+          </div>
+          {tripType === "round-trip" && (
+            <div className="flex items-center gap-2 pt-1 text-xs font-medium text-[#147e7d]">
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+              Return to {origin.name}
+            </div>
+          )}
+        </dl>
+      </ReviewCard>
+
+      <ReviewCard icon={CalendarDays} onEdit={onEditDetails} title="Trip Details">
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs font-medium text-slate-500">Start Date</dt>
+            <dd className="mt-0.5 font-semibold text-slate-800">{formatDate(details.startDate)}</dd>
+          </div>
+          {!details.isOneDayTrip && (
+            <div>
+              <dt className="text-xs font-medium text-slate-500">End Date</dt>
+              <dd className="mt-0.5 font-semibold text-slate-800">{formatDate(details.endDate)}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-xs font-medium text-slate-500">Duration</dt>
+            <dd className="mt-0.5 font-semibold text-slate-800">
+              {details.duration} day{details.duration === 1 ? "" : "s"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-slate-500">Transportation</dt>
+            <dd className="mt-0.5 font-semibold text-slate-800">{modeName}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs font-medium text-slate-500">Estimated distance and travel time</dt>
+            <dd className="mt-0.5 font-semibold text-slate-800">
+              {estimateState.status === "ready"
+                ? `${formatDistance(estimateState.estimate.distanceKm)} · ${formatDuration(estimateState.estimate.durationMinutes)}`
+                : estimateState.status === "loading"
+                  ? "Updating estimate…"
+                  : "Unavailable"}
+            </dd>
+            {estimateState.status === "unavailable" && (
+              <dd className="mt-1 text-xs leading-5 text-slate-500">{estimateState.message}</dd>
+            )}
+            {(transportMode === "bus" || transportMode === "train") &&
+              estimateState.status === "ready" && (
+                <dd className="mt-1 text-xs leading-5 text-slate-500">
+                  Public-transit estimate; available route modes may be combined.
+                </dd>
+              )}
+          </div>
+        </dl>
+      </ReviewCard>
+
+      <div className="rounded-2xl border border-[#dceaf2] bg-gradient-to-br from-[#eef5fc] to-[#edf8f6] p-4 text-center">
+        <Sparkles className="mx-auto h-5 w-5 text-[#148f88]" />
+        <p className="mt-1 text-sm font-bold text-[#1e355c]">Ready to plan your adventure?</p>
+        <p className="mt-1 text-xs text-slate-600">Generate a personalized AI itinerary for your route.</p>
+      </div>
+
+      {error && (
+        <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
+
+      <button
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1e355c] to-[#148f88] px-5 font-bold text-white shadow-md transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#148f88] focus-visible:ring-offset-2"
+        disabled={isGenerating}
+        onClick={onGenerate}
+        type="button"
+      >
+        {isGenerating ? (
+          <>
+            <LoaderCircle className="h-5 w-5 animate-spin" />
+            Generating your itinerary…
+          </>
+        ) : (
+          <>
+            <Sparkles className="h-5 w-5" />
+            Generate My AI Itinerary
+            <ChevronRight className="h-5 w-5" />
+          </>
+        )}
+      </button>
+
+      <div className="flex justify-start border-t border-slate-100 pt-4">
+        <button
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-[#1e355c]"
+          onClick={onBack}
+          type="button"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function CreateTripWizard({ searchQuery }: { searchQuery: string | null }) {
+  const router = useRouter();
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [step, setStep] = useState<Step>("route");
+  const [origin, setOrigin] = useState<Location | null>(null);
+  const [destination, setDestination] = useState<Location | null>(null);
+  const [tripType, setTripType] = useState<TripType>("one-way");
+  const [details, setDetails] = useState<TripDetails | null>(null);
+  const [transportMode, setTransportMode] = useState<TransportMode>("car");
+  const [routeEstimateResult, setRouteEstimateResult] = useState<{
+    key: string;
+    state: EstimateState;
+  }>({
+    key: "",
+    state: { status: "loading" },
+  });
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (sessionStorage.getItem("clearTripData") === "true") {
+        sessionStorage.removeItem("clearTripData");
+        STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+      }
+
+      try {
+        const saved = readSavedTripState();
+        setOrigin(saved.origin ?? null);
+        setDestination(saved.destination ?? null);
+        setDetails(saved.details ?? null);
+        setTripType(saved.tripType ?? "one-way");
+        setTransportMode(saved.transportMode ?? "car");
+      } catch (error) {
+        console.error("Saved trip details could not be restored:", error);
+        STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+      }
+      setIsLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (origin) sessionStorage.setItem("fromLocation", JSON.stringify(origin));
+    else sessionStorage.removeItem("fromLocation");
+    if (destination) sessionStorage.setItem("toLocation", JSON.stringify(destination));
+    else sessionStorage.removeItem("toLocation");
+    if (details) sessionStorage.setItem("details", JSON.stringify(details));
+    else sessionStorage.removeItem("details");
+    sessionStorage.setItem("style", JSON.stringify({ transport: transportMode }));
+    sessionStorage.setItem("tripType", JSON.stringify(tripType));
+  }, [isLoaded, origin, destination, details, transportMode, tripType]);
+
+  useEffect(() => {
+    const requestKey = [
+      origin?.lat,
+      origin?.lng,
+      destination?.lat,
+      destination?.lng,
+      transportMode,
+      tripType,
+    ].join(":");
+    const hasCoordinates =
+      typeof origin?.lat === "number" &&
+      typeof origin.lng === "number" &&
+      typeof destination?.lat === "number" &&
+      typeof destination.lng === "number";
+    if (!origin || !destination || !hasCoordinates || sameLocation(origin, destination)) return;
+
+    const controller = new AbortController();
+    void getGeoapifyRouteEstimate(
+      origin,
+      destination,
+      transportMode,
+      tripType,
+      GEOAPIFY_API_KEY,
+      controller.signal
+    )
+      .then((estimate) =>
+        setRouteEstimateResult({ key: requestKey, state: { status: "ready", estimate } })
+      )
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error("Route estimate unavailable:", error);
+        setRouteEstimateResult({
+          key: requestKey,
+          state: {
+            status: "unavailable",
+            message: GEOAPIFY_API_KEY
+              ? "No reliable route estimate is available for this mode and route."
+              : "Route estimates are unavailable because routing is not configured.",
+          },
+        });
+      });
+    return () => controller.abort();
+  }, [origin, destination, transportMode, tripType]);
+
+  const estimateRequestKey = [
+    origin?.lat,
+    origin?.lng,
+    destination?.lat,
+    destination?.lng,
+    transportMode,
+    tripType,
+  ].join(":");
+  const hasRouteCoordinates =
+    typeof origin?.lat === "number" &&
+    typeof origin.lng === "number" &&
+    typeof destination?.lat === "number" &&
+    typeof destination.lng === "number";
+  const estimateState: EstimateState =
+    !origin || !destination || !hasRouteCoordinates
+      ? {
+          status: "unavailable",
+          message: "A route estimate is unavailable without coordinates for both locations.",
+        }
+      : sameLocation(origin, destination)
+        ? {
+            status: "unavailable",
+            message: "Choose different starting and destination locations to estimate a route.",
+          }
+        : routeEstimateResult.key === estimateRequestKey
+          ? routeEstimateResult.state
+          : { status: "loading" };
+
+  const goToStep = useCallback((nextStep: Step) => {
+    setStep(nextStep);
+    setGenerationError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleGenerate = async () => {
+    if (isGenerating) return;
+    setGenerationError("");
+
+    if (!origin || !destination || sameLocation(origin, destination)) {
+      setGenerationError("Please review and correct your route before generating.");
+      goToStep("route");
+      return;
+    }
+    if (!details || !details.startDate || !details.endDate || details.duration < 1) {
+      setGenerationError("Please complete your trip dates before generating.");
+      goToStep("details");
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const response = await fetch("/api/trips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trip_type: tripType,
+          origin_name: origin.name,
+          origin_lat: origin.lat ?? null,
+          origin_lng: origin.lng ?? null,
+          destination_name: destination.name,
+          destination_lat: destination.lat ?? null,
+          destination_lng: destination.lng ?? null,
+          start_date: details.startDate,
+          end_date: details.endDate,
+          trip_days: details.isOneDayTrip
+            ? 1
+            : getDurationInDays(details.startDate, details.endDate),
+          travel_mode: transportMode,
+        }),
+      });
+
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          getApiErrorMessage(data) ??
+          "We couldn’t generate your itinerary. Please try again.";
+        throw new Error(message);
+      }
+      const tripId = getCreatedTripId(data);
+      if (!tripId) {
+        throw new Error("The itinerary was created, but the result page could not be opened.");
+      }
+
+      STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+      sessionStorage.removeItem("clearTripData");
+      router.push(`/itinerary/${encodeURIComponent(tripId)}`);
+    } catch (error) {
+      console.error("AI itinerary generation failed:", error);
+      setGenerationError(
+        error instanceof Error
+          ? error.message
+          : "We couldn’t generate your itinerary. Please try again."
+      );
+      setIsGenerating(false);
+    }
+  };
+
+  if (!isLoaded) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
+        <LoaderCircle className="mr-2 h-4 w-4 animate-spin text-[#148f88]" />
+        Loading your trip details…
+      </div>
+    );
+  }
+
+  const activeStepIndex = STEPS.findIndex((item) => item.id === step);
+  const selectedModeName = TRANSPORT_OPTIONS.find((option) => option.id === transportMode)?.label;
+  const canReview = origin && destination && details && selectedModeName;
+
+  return (
+    <div className="min-h-full bg-[#f7fafc] p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto w-full max-w-5xl space-y-5">
+        <section className="relative isolate flex min-h-36 items-end overflow-hidden rounded-2xl bg-[#1e355c] px-5 py-5 text-white shadow-sm sm:min-h-40 sm:px-8 sm:py-6">
+          <Image
+            alt=""
+            className="object-cover"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 1024px"
+            src="https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=1400&h=500&fit=crop&auto=format"
+            unoptimized
+          />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#10233f]/90 via-[#153f5d]/65 to-[#148f88]/35" />
+          <div className="relative z-10">
+            <p className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white/90">
+              <Sparkles className="h-3.5 w-3.5 text-[#8ce0d4]" />
+              YOUR NEXT JOURNEY STARTS HERE
+            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Create Your Perfect Trip
+            </h1>
+            <p className="mt-1 max-w-xl text-sm text-white/80">
+              Let AI craft a personalized itinerary just for you.
+            </p>
+          </div>
+        </section>
+
+        <div className="rounded-2xl border border-slate-100 bg-white px-2 py-3 shadow-sm sm:px-5">
+          <StepProgress
+            currentStep={step}
+            onStepClick={(targetStep) => goToStep(targetStep)}
+          />
+        </div>
+
+        <div className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 lg:p-8">
+          {step === "route" && (
+            <RouteStep
+              destination={destination}
+              onContinue={() => goToStep("details")}
+              onDestinationChange={setDestination}
+              onOriginChange={setOrigin}
+              onTripTypeChange={setTripType}
+              origin={origin}
+              searchQuery={searchQuery}
+              tripType={tripType}
+            />
+          )}
+          {step === "details" && (
+            <DetailsStep
+              estimateState={estimateState}
+              initialDetails={details}
+              onBack={() => goToStep("route")}
+              onContinue={(nextDetails) => {
+                setDetails(nextDetails);
+                goToStep("review");
+              }}
+              onTransportModeChange={setTransportMode}
+              transportMode={transportMode}
+            />
+          )}
+          {step === "review" && canReview && (
+            <ReviewStep
+              details={details}
+              destination={destination}
+              error={generationError}
+              estimateState={estimateState}
+              isGenerating={isGenerating}
+              onBack={() => goToStep("details")}
+              onEditDetails={() => goToStep("details")}
+              onEditRoute={() => goToStep("route")}
+              onGenerate={handleGenerate}
+              origin={origin}
+              transportMode={transportMode}
+              tripType={tripType}
+            />
+          )}
+          {step === "review" && !canReview && (
+            <div className="space-y-4 text-center">
+              <p className="text-sm text-slate-600">Complete your route and trip details to review.</p>
+              <button
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#1e355c] to-[#148f88] px-5 py-3 text-sm font-semibold text-white"
+                onClick={() => goToStep("route")}
+                type="button"
+              >
+                Back to Route <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {activeStepIndex > 0 && step === "route" && (
+            <div className="mt-4 border-t border-slate-100 pt-4 text-center text-xs text-slate-400">
+              Route details are saved as you move between steps.
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pb-2 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-4 w-4 text-[#148f88]" />
+            Three simple steps
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Clock3 className="h-4 w-4 text-[#27788e]" />
+            Your trip is saved to your account
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreateTripPageContent() {
+  const searchParams = useSearchParams();
+  const searchQuery = searchParams.get("search");
+  return <CreateTripWizard searchQuery={searchQuery} />;
+}
+
 export default function CreateTripPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f8fafb] p-4 md:p-6"><div className="max-w-3xl mx-auto text-center py-20 text-slate-500">Loading trip builder...</div></div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
+          <LoaderCircle className="mr-2 h-4 w-4 animate-spin text-[#148f88]" />
+          Loading trip builder…
+        </div>
+      }
+    >
       <CreateTripPageContent />
     </Suspense>
   );

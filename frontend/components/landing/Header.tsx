@@ -28,7 +28,7 @@ export function Header() {
   return (
     <>
       <nav aria-label="Main navigation" className="absolute inset-x-0 top-0 z-30 text-white">
-        <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between px-6 sm:h-24 sm:px-10 lg:px-16">
+        <div className="flex h-20 w-full items-center justify-between px-5 sm:h-24 sm:px-8 lg:px-12 2xl:px-20">
           <Link href="/" className="flex items-center gap-2.5" aria-label="EscapeRoute home">
             <Image
               src="/images/logo-removebg-preview.png"
