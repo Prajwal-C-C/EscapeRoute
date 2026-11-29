@@ -12,7 +12,7 @@ vi.mock("@/app/api/auth/[...nextauth]/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/prisma", () => ({ prisma }));
 vi.mock("@/features/trips/server/create-trip", () => ({ createTripWithItinerary }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 function createRequest(body: unknown) {
   return new NextRequest("http://localhost/api/trips", {
@@ -26,6 +26,49 @@ beforeEach(() => {
   vi.clearAllMocks();
   getServerSession.mockResolvedValue({ user: { id: "user-1" } });
   createTripWithItinerary.mockResolvedValue({ id: "trip-1" });
+  prisma.trips.findMany.mockResolvedValue([]);
+});
+
+describe("GET /api/trips", () => {
+  it("returns all trips scoped to the authenticated user for existing clients", async () => {
+    prisma.trips.findMany.mockResolvedValue([{ id: "trip-1" }]);
+
+    const response = await GET(new NextRequest("http://localhost/api/trips"));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([{ id: "trip-1" }]);
+    expect(prisma.trips.findMany).toHaveBeenCalledWith({
+      where: { user_id: "user-1" },
+      orderBy: { created_at: "desc" },
+    });
+  });
+
+  it("applies authenticated query filters and returns a bounded page", async () => {
+    prisma.trips.findMany.mockResolvedValue([{ id: "trip-1" }, { id: "trip-2" }]);
+    const response = await GET(new NextRequest(
+      "http://localhost/api/trips?page=1&limit=1&category=upcoming&search=Kyoto&travelMode=bike&tripType=round-trip&today=2026-11-29"
+    ));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      trips: [{ id: "trip-1" }],
+      page: 1,
+      hasMore: true,
+    });
+    expect(prisma.trips.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ user_id: "user-1" }),
+      skip: 0,
+      take: 2,
+    }));
+    expect(prisma.trips.findMany.mock.calls[0][0].where.AND).toHaveLength(5);
+  });
+
+  it("rejects malformed or out-of-range pagination and keeps the query user-scoped", async () => {
+    const response = await GET(new NextRequest("http://localhost/api/trips?page=0&limit=12"));
+
+    expect(response.status).toBe(400);
+    expect(prisma.trips.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/trips", () => {
