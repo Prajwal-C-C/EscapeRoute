@@ -68,6 +68,7 @@ const STORAGE_KEYS = [
   "details",
   "style",
   "tripType",
+  "exploreSelectedPlaces",
 ] as const;
 
 const STEPS: { id: Step; label: string }[] = [

@@ -35,7 +35,7 @@ const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
   { icon: Plus, label: "New Trip", path: "/create-trip" },
   { icon: Bookmark, label: "Saved Trips", path: "/saved-trips" },
-  { icon: Map, label: "Explore Map", path: "/map" },
+  { icon: Map, label: "Explore Map", path: "/explore" },
   { icon: Compass, label: "Discover", path: "/discover" },
   { icon: Settings, label: "Settings", path: "/settings" },
 ];
