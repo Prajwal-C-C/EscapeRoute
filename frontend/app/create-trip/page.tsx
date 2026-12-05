@@ -92,6 +92,10 @@ const TRANSPORT_OPTIONS: {
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function getLocalDateString(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -1019,24 +1023,55 @@ function CreateTripWizard({ searchQuery }: { searchQuery: string | null }) {
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (!active) return;
-      if (sessionStorage.getItem("clearTripData") === "true") {
-        sessionStorage.removeItem("clearTripData");
-        STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
-      }
+      void (async () => {
+        if (!active) return;
+        if (sessionStorage.getItem("clearTripData") === "true") {
+          sessionStorage.removeItem("clearTripData");
+          STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+        }
 
-      try {
-        const saved = readSavedTripState();
-        setOrigin(saved.origin ?? null);
-        setDestination(saved.destination ?? null);
-        setDetails(saved.details ?? null);
-        setTripType(saved.tripType ?? "one-way");
-        setTransportMode(saved.transportMode ?? "car");
-      } catch (error) {
-        console.error("Saved trip details could not be restored:", error);
-        STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
-      }
-      setIsLoaded(true);
+        const hasSavedTravelMode = sessionStorage.getItem("style") !== null;
+        try {
+          const saved = readSavedTripState();
+          setOrigin(saved.origin ?? null);
+          setDestination(saved.destination ?? null);
+          setDetails(saved.details ?? null);
+          setTripType(saved.tripType ?? "one-way");
+          setTransportMode(saved.transportMode ?? "car");
+        } catch (error) {
+          console.error("Saved trip details could not be restored:", error);
+          STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+        }
+
+        if (!hasSavedTravelMode) {
+          try {
+            const response = await fetch("/api/settings", { cache: "no-store" });
+            if (response.status !== 401) {
+              const result: unknown = await response.json();
+              if (!response.ok) {
+                throw new Error(
+                  result && typeof result === "object" && "error" in result &&
+                    typeof result.error === "string"
+                    ? result.error
+                    : "Default travel preference could not be loaded.",
+                );
+              }
+              if (active && isRecord(result) && isRecord(result.preferences)) {
+                const preferredMode = result.preferences.defaultTravelMode;
+                if (
+                  typeof preferredMode === "string" &&
+                  TRANSPORT_OPTIONS.some((option) => option.id === preferredMode)
+                ) {
+                  setTransportMode(preferredMode as TransportMode);
+                }
+              }
+            }
+          } catch (error) {
+            if (active) console.error("Default travel preference could not be loaded:", error);
+          }
+        }
+        if (active) setIsLoaded(true);
+      })();
     });
     return () => {
       active = false;

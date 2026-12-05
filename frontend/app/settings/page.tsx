@@ -1,10 +1,13 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { getServerSession } from "next-auth/next";
+import { redirect } from "next/navigation";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth";
+import { SettingsPage } from "@/components/settings/SettingsPage";
 
-export default function SettingsPage() {
-  return (
-    <PlaceholderPage
-      title="Settings"
-      description="This route can manage profile, theme, travel preferences, notification settings, and account controls."
-    />
-  );
+export default async function AccountSettingsPage() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    redirect("/?showLogin=true&callbackUrl=%2Fsettings");
+  }
+
+  return <SettingsPage />;
 }
