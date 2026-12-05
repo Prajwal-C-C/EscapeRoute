@@ -1,0 +1,470 @@
+import type { Destination, DestinationCategory } from "@/types/destination";
+
+const image = (photoId: string, width = 1200) =>
+  `https://images.unsplash.com/photo-${photoId}?auto=format&fit=crop&w=${width}&q=80`;
+
+export const destinations: Destination[] = [
+  {
+    id: "coorg",
+    slug: "coorg",
+    name: "Coorg",
+    state: "Karnataka",
+    description: "Coffee estates, forested hills and cool mornings in the Western Ghats.",
+    categories: ["Mountains", "Adventure", "Hill Stations", "Waterfalls"],
+    mainImage: image("1464822759023-fed622ff2c3b"),
+    gallery: [
+      image("1501785888041-af3ef285b470"),
+      image("1511497584788-876760111969"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Coorg, also known as Kodagu, is a hill district in Karnataka known for coffee-growing country, forest trails and the landscapes of the Western Ghats.",
+    about:
+      "Base yourself around Madikeri to explore the district's viewpoints, waterfalls and coffee estates. Distances between sights can be considerable, so a car or local taxi makes day trips easier.",
+    topAttractions: ["Abbey Falls", "Raja's Seat", "Talakaveri", "Dubare Elephant Camp"],
+    thingsToDo: ["Visit a coffee estate", "Walk to a Western Ghats viewpoint", "Explore local Kodava cuisine"],
+    bestTimeToVisit: "October to March for milder weather; the monsoon months bring heavy rain and lush scenery.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Kannur International Airport or Mysuru Airport; both require onward road travel.",
+      nearestRailwayStation: "Mysuru Junction, followed by a road journey to Madikeri.",
+      localTransport: "Local taxis and self-drive vehicles are the most practical ways to reach sights.",
+    },
+    coordinates: { lat: 12.4244, lon: 75.7382 },
+    trending: true,
+    weekendGetaway: true,
+  },
+  {
+    id: "chikmagalur",
+    slug: "chikmagalur",
+    name: "Chikmagalur",
+    state: "Karnataka",
+    description: "Mountain roads, coffee country and panoramic Western Ghats viewpoints.",
+    categories: ["Mountains", "Adventure", "Hill Stations", "Waterfalls"],
+    mainImage: image("1501785888041-af3ef285b470"),
+    gallery: [
+      image("1464822759023-fed622ff2c3b"),
+      image("1500530855697-b586d89ba3ee"),
+      image("1511497584788-876760111969"),
+    ],
+    overview:
+      "Chikmagalur is a Karnataka hill town surrounded by coffee estates and the Western Ghats, with routes leading to high peaks and waterfalls.",
+    about:
+      "The town is a convenient base for trips to Mullayanagiri and nearby estate country. Some hill roads are steep and weather can change quickly, particularly during the rainy season.",
+    topAttractions: ["Mullayanagiri", "Baba Budangiri", "Hebbe Falls", "Coffee Museum"],
+    thingsToDo: ["Explore a coffee plantation", "Drive to a mountain viewpoint", "Hike with a local guide"],
+    bestTimeToVisit: "September to March for clearer roads and comfortable outdoor conditions.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Mangaluru International Airport, with onward road travel.",
+      nearestRailwayStation: "Chikkamagaluru railway station; Kadur is another rail connection.",
+      localTransport: "Taxis or a self-drive vehicle are useful for reaching hill and estate attractions.",
+    },
+    coordinates: { lat: 13.3153, lon: 75.7754 },
+    trending: true,
+    weekendGetaway: true,
+  },
+  {
+    id: "gokarna",
+    slug: "gokarna",
+    name: "Gokarna",
+    state: "Karnataka",
+    description: "A laid-back coastal escape with sandy coves and a historic temple town.",
+    categories: ["Beaches", "Adventure", "Spiritual"],
+    mainImage: image("1507525428034-b723cf961d3e"),
+    gallery: [
+      image("1519046904884-53103b34b206"),
+      image("1533105079780-92b9be482077"),
+      image("1555993539-1732b0258235"),
+    ],
+    overview:
+      "Gokarna is a coastal town in Karnataka that combines a long-established pilgrimage centre with beaches along the Arabian Sea.",
+    about:
+      "The town's temples and beaches are distinct parts of the visit. Coastal paths can be uneven and exposed, so plan walks for cooler hours and check local sea conditions before swimming.",
+    topAttractions: ["Mahabaleshwar Temple", "Om Beach", "Kudle Beach", "Half Moon Beach"],
+    thingsToDo: ["Walk between the coastal beaches", "Visit the temple town", "Relax by the Arabian Sea"],
+    bestTimeToVisit: "October to March for drier weather; monsoon rains can affect beach access.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Hubballi Airport or Goa's Manohar International Airport, followed by road travel.",
+      nearestRailwayStation: "Gokarna Road railway station.",
+      localTransport: "Auto-rickshaws and taxis serve the town; some beaches are reached on foot or by boat.",
+    },
+    coordinates: { lat: 14.5479, lon: 74.3188 },
+    trending: true,
+    weekendGetaway: true,
+  },
+  {
+    id: "hampi",
+    slug: "hampi",
+    name: "Hampi",
+    state: "Karnataka",
+    description: "A remarkable landscape of boulder-strewn ruins and Vijayanagara-era monuments.",
+    categories: ["Historical", "Adventure", "Spiritual"],
+    mainImage: image("1477587458883-47145ed94245"),
+    gallery: [
+      image("1533587851505-d119e13fa0d7"),
+      image("1500530855697-b586d89ba3ee"),
+      image("1464822759023-fed622ff2c3b"),
+    ],
+    overview:
+      "Hampi is a UNESCO-listed archaeological landscape in Karnataka, featuring the remains of the Vijayanagara capital among granite hills and the Tungabhadra River.",
+    about:
+      "The archaeological zone is spread across a wide area. Start early to visit monuments in cooler hours, respect temple customs, and use marked paths around protected ruins.",
+    topAttractions: ["Virupaksha Temple", "Vittala Temple", "Hampi Bazaar", "Hemakuta Hill"],
+    thingsToDo: ["Explore the UNESCO-listed ruins", "Watch sunset from a marked viewpoint", "Cycle between nearby monuments"],
+    bestTimeToVisit: "October to February, when daytime temperatures are generally more manageable.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Vidyanagar (Jindal) Airport, with limited services; Hubballi is another option.",
+      nearestRailwayStation: "Hosapete Junction, about 13 km from Hampi.",
+      localTransport: "Auto-rickshaws, local buses, bicycles and taxis connect the scattered sites.",
+    },
+    coordinates: { lat: 15.335, lon: 76.46 },
+    trending: true,
+    weekendGetaway: false,
+  },
+  {
+    id: "goa",
+    slug: "goa",
+    name: "Goa",
+    state: "Goa",
+    description: "Sunlit beaches, Portuguese-era architecture and a lively coastal food scene.",
+    categories: ["Beaches", "Adventure", "Historical"],
+    mainImage: image("1519046904884-53103b34b206"),
+    gallery: [
+      image("1507525428034-b723cf961d3e"),
+      image("1533105079780-92b9be482077"),
+      image("1555993539-1732b0258235"),
+    ],
+    overview:
+      "Goa is India's smallest state, known for its Arabian Sea coastline, historic churches and forts, and a distinct Konkani food culture.",
+    about:
+      "North and South Goa offer different bases, and the state has more to explore than its beaches. Check seasonal beach flags and local advice before swimming or taking water excursions.",
+    topAttractions: ["Basilica of Bom Jesus", "Fort Aguada", "Old Goa", "Palolem Beach"],
+    thingsToDo: ["Explore Old Goa's churches", "Visit a local market", "Enjoy a guided coastal walk"],
+    bestTimeToVisit: "November to February for drier, cooler days; June to September is the monsoon season.",
+    recommendedDuration: "3–5 days",
+    travelInformation: {
+      nearestAirport: "Manohar International Airport (Mopa) or Goa International Airport (Dabolim).",
+      nearestRailwayStation: "Madgaon Junction or Thivim, depending on your base.",
+      localTransport: "Local buses, taxis and rental vehicles connect towns; confirm fares before travel.",
+    },
+    coordinates: { lat: 15.4909, lon: 73.8278 },
+    trending: true,
+    weekendGetaway: false,
+  },
+  {
+    id: "munnar",
+    slug: "munnar",
+    name: "Munnar",
+    state: "Kerala",
+    description: "Rolling tea gardens, misty ridgelines and cool highland air.",
+    categories: ["Mountains", "Hill Stations", "Adventure", "Waterfalls"],
+    mainImage: image("1500530855697-b586d89ba3ee"),
+    gallery: [
+      image("1501785888041-af3ef285b470"),
+      image("1464822759023-fed622ff2c3b"),
+      image("1511497584788-876760111969"),
+    ],
+    overview:
+      "Munnar is a hill station in Kerala's Idukki district, surrounded by tea-growing estates and protected mountain landscapes.",
+    about:
+      "The region's viewpoints and tea estates are reached by winding roads. Eravikulam National Park has seasonal access rules, so check official visitor information before setting out.",
+    topAttractions: ["Eravikulam National Park", "Mattupetty Dam", "Tea Museum", "Top Station"],
+    thingsToDo: ["Visit a tea museum or estate", "Take a guided nature walk", "Explore a mountain viewpoint"],
+    bestTimeToVisit: "September to March for milder weather; expect rain during the southwest monsoon.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Cochin International Airport, followed by a road journey.",
+      nearestRailwayStation: "Aluva or Ernakulam Junction, with onward road connections.",
+      localTransport: "Taxis and local buses are available; allow extra time for winding mountain roads.",
+    },
+    coordinates: { lat: 10.0889, lon: 77.0595 },
+    trending: true,
+    weekendGetaway: false,
+  },
+  {
+    id: "ooty",
+    slug: "ooty",
+    name: "Ooty",
+    state: "Tamil Nadu",
+    description: "A historic Nilgiri hill station with gardens, tea country and mountain railways.",
+    categories: ["Hill Stations", "Mountains"],
+    mainImage: image("1470770841072-f978cf4d019e"),
+    gallery: [
+      image("1501785888041-af3ef285b470"),
+      image("1511497584788-876760111969"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Ooty, officially Udhagamandalam, is a hill station in Tamil Nadu's Nilgiri Hills and a major stop on the Nilgiri Mountain Railway.",
+    about:
+      "The town is a base for gardens, tea estates and nearby viewpoints. The Nilgiri Mountain Railway is popular and seats can be limited, so check schedules and book ahead where possible.",
+    topAttractions: ["Government Botanical Garden", "Ooty Lake", "Doddabetta Peak", "Nilgiri Mountain Railway"],
+    thingsToDo: ["Ride the mountain railway", "Visit a tea estate", "Explore the botanical gardens"],
+    bestTimeToVisit: "October to June for generally pleasant days; nights can be cool throughout the year.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Coimbatore International Airport, followed by road travel.",
+      nearestRailwayStation: "Udhagamandalam station on the Nilgiri Mountain Railway; Mettupalayam connects to the main rail network.",
+      localTransport: "Local buses, taxis and the mountain railway serve Ooty and nearby towns.",
+    },
+    coordinates: { lat: 11.4102, lon: 76.695 },
+    trending: false,
+    weekendGetaway: true,
+  },
+  {
+    id: "manali",
+    slug: "manali",
+    name: "Manali",
+    state: "Himachal Pradesh",
+    description: "A Himalayan valley town surrounded by high peaks, rivers and mountain trails.",
+    categories: ["Mountains", "Adventure"],
+    mainImage: image("1519681393784-d120267933ba"),
+    gallery: [
+      image("1464822759023-fed622ff2c3b"),
+      image("1501785888041-af3ef285b470"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Manali sits in the Kullu Valley of Himachal Pradesh and is a gateway to Himalayan scenery, local temples and outdoor activities.",
+    about:
+      "Weather and road conditions can change quickly, especially in winter and during the monsoon. Check current road advisories and use registered local operators for high-altitude excursions.",
+    topAttractions: ["Hadimba Devi Temple", "Old Manali", "Solang Valley", "Naggar Castle"],
+    thingsToDo: ["Walk through Old Manali", "Visit a local temple", "Choose a guided outdoor activity suited to the season"],
+    bestTimeToVisit: "March to June for milder weather; December to February for snow, subject to road conditions.",
+    recommendedDuration: "3–4 days",
+    travelInformation: {
+      nearestAirport: "Kullu-Manali Airport at Bhuntar, with limited flights and onward road travel.",
+      nearestRailwayStation: "Chandigarh is a major rail connection; Manali is reached by road.",
+      localTransport: "Taxis and local buses operate in the valley; allow extra time for mountain roads.",
+    },
+    coordinates: { lat: 32.2396, lon: 77.1887 },
+    trending: true,
+    weekendGetaway: false,
+  },
+  {
+    id: "dandeli",
+    slug: "dandeli",
+    name: "Dandeli",
+    state: "Karnataka",
+    description: "A forested Western Ghats getaway known for river activities and wildlife.",
+    categories: ["Adventure", "Wildlife", "Waterfalls"],
+    mainImage: image("1448375240586-882707db888b"),
+    gallery: [
+      image("1511497584788-876760111969"),
+      image("1500530855697-b586d89ba3ee"),
+      image("1464822759023-fed622ff2c3b"),
+    ],
+    overview:
+      "Dandeli is a town in Karnataka's Uttara Kannada district, close to the Kali River and Dandeli Wildlife Sanctuary.",
+    about:
+      "The area offers forest and river experiences, but access and activities depend on season and local safety rules. Book activities with authorized operators and follow sanctuary guidance.",
+    topAttractions: ["Dandeli Wildlife Sanctuary", "Kali River", "Kavala Caves", "Syntheri Rocks"],
+    thingsToDo: ["Join a permitted river activity", "Take a guided forest excursion", "Visit nearby natural rock formations"],
+    bestTimeToVisit: "October to May for drier outdoor conditions; monsoon weather can affect access and activities.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Hubballi Airport, followed by road travel.",
+      nearestRailwayStation: "Alnavar Junction, with onward road transport.",
+      localTransport: "Taxis and pre-arranged resort transport are common for reaching the forest and river sites.",
+    },
+    coordinates: { lat: 15.2477, lon: 74.629 },
+    trending: false,
+    weekendGetaway: true,
+  },
+  {
+    id: "jog-falls",
+    slug: "jog-falls",
+    name: "Jog Falls",
+    state: "Karnataka",
+    description: "A dramatic Sharavathi River waterfall set among the Western Ghats.",
+    categories: ["Waterfalls", "Adventure"],
+    mainImage: image("1500530855697-b586d89ba3ee"),
+    gallery: [
+      image("1448375240586-882707db888b"),
+      image("1511497584788-876760111969"),
+      image("1501785888041-af3ef285b470"),
+    ],
+    overview:
+      "Jog Falls is formed by the Sharavathi River in Karnataka's Shimoga district and is one of India's best-known waterfall viewpoints.",
+    about:
+      "Water flow and the visitor experience vary by season. Monsoon views can be powerful, while steps and viewpoints may close or become slippery during heavy rain.",
+    topAttractions: ["Jog Falls viewpoints", "Sharavathi Valley", "Linganamakki Dam viewpoint"],
+    thingsToDo: ["See the falls from designated viewpoints", "Explore nearby Western Ghats scenery", "Check local access conditions before travelling"],
+    bestTimeToVisit: "July to December for stronger flow, subject to weather and safe access.",
+    recommendedDuration: "1–2 days",
+    travelInformation: {
+      nearestAirport: "Hubballi Airport, followed by a road journey.",
+      nearestRailwayStation: "Talaguppa railway station, followed by local road transport.",
+      localTransport: "Taxis and regional buses connect the falls with nearby towns.",
+    },
+    coordinates: { lat: 14.2293, lon: 74.812 },
+    trending: false,
+    weekendGetaway: true,
+  },
+  {
+    id: "mysuru",
+    slug: "mysuru",
+    name: "Mysuru",
+    state: "Karnataka",
+    description: "A heritage city known for its palace, markets and long-standing cultural traditions.",
+    categories: ["Historical", "Spiritual"],
+    mainImage: image("1561361513-2d000a50f0dc"),
+    gallery: [
+      image("1533587851505-d119e13fa0d7"),
+      image("1477587458883-47145ed94245"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Mysuru is a historic city in southern Karnataka, with a royal heritage, active markets and access to nearby cultural sites.",
+    about:
+      "The city centre is easy to explore over a short stay, while Chamundi Hill and nearby sights make useful half-day trips. Festival periods, especially Dasara, are busy and often require advance bookings.",
+    topAttractions: ["Mysuru Palace", "Chamundi Hill", "Devaraja Market", "St. Philomena's Cathedral"],
+    thingsToDo: ["Visit Mysuru Palace", "Browse a local market", "Try Mysuru's regional cuisine"],
+    bestTimeToVisit: "October to March for milder days; book early around the Dasara festival.",
+    recommendedDuration: "1–2 days",
+    travelInformation: {
+      nearestAirport: "Mysuru Airport; Bengaluru International Airport has more frequent connections.",
+      nearestRailwayStation: "Mysuru Junction.",
+      localTransport: "City buses, auto-rickshaws and app-based taxis serve the main sights.",
+    },
+    coordinates: { lat: 12.2958, lon: 76.6394 },
+    trending: false,
+    weekendGetaway: true,
+  },
+  {
+    id: "varanasi",
+    slug: "varanasi",
+    name: "Varanasi",
+    state: "Uttar Pradesh",
+    description: "An ancient riverside city with sacred ghats, temples and living traditions.",
+    categories: ["Spiritual", "Historical"],
+    mainImage: image("1533587851505-d119e13fa0d7"),
+    gallery: [
+      image("1561361513-2d000a50f0dc"),
+      image("1477587458883-47145ed94245"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Varanasi, on the Ganges in Uttar Pradesh, is one of India's major spiritual centres and a historic city of temples and riverfront ghats.",
+    about:
+      "The old city is best explored on foot and by boat with a reputable local operator. Be mindful around religious ceremonies, ask before photographing people, and follow local guidance at the river.",
+    topAttractions: ["Dashashwamedh Ghat", "Kashi Vishwanath Temple", "Sarnath", "Assi Ghat"],
+    thingsToDo: ["Walk along the ghats", "Visit Sarnath", "Take a respectful, locally guided river boat ride"],
+    bestTimeToVisit: "October to March for cooler weather; summers can be very hot.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Lal Bahadur Shastri International Airport.",
+      nearestRailwayStation: "Varanasi Junction or Banaras railway station.",
+      localTransport: "Auto-rickshaws, cycle-rickshaws and taxis serve the city; the old lanes are largely pedestrian.",
+    },
+    coordinates: { lat: 25.3176, lon: 82.9739 },
+    trending: false,
+    weekendGetaway: false,
+  },
+  {
+    id: "jaipur",
+    slug: "jaipur",
+    name: "Jaipur",
+    state: "Rajasthan",
+    description: "The Pink City pairs grand forts and palaces with colourful bazaars.",
+    categories: ["Historical", "Spiritual"],
+    mainImage: image("1477587458883-47145ed94245"),
+    gallery: [
+      image("1533587851505-d119e13fa0d7"),
+      image("1561361513-2d000a50f0dc"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Jaipur is Rajasthan's capital and part of the UNESCO-listed Hill Forts of Rajasthan region, with a historic city centre and major royal-era landmarks.",
+    about:
+      "The old city, forts and museums can fill several days. Start outdoor visits early in warmer months and use licensed guides for historical context.",
+    topAttractions: ["Amber Fort", "Hawa Mahal", "City Palace", "Jantar Mantar"],
+    thingsToDo: ["Explore the historic walled city", "Visit a craft or food market", "See the hilltop forts"],
+    bestTimeToVisit: "October to March for cooler sightseeing weather.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Jaipur International Airport.",
+      nearestRailwayStation: "Jaipur Junction.",
+      localTransport: "Metro, city buses, auto-rickshaws and taxis connect the main areas.",
+    },
+    coordinates: { lat: 26.9124, lon: 75.7873 },
+    trending: false,
+    weekendGetaway: false,
+  },
+  {
+    id: "rishikesh",
+    slug: "rishikesh",
+    name: "Rishikesh",
+    state: "Uttarakhand",
+    description: "A Himalayan foothills town known for riverfront ashrams and outdoor adventure.",
+    categories: ["Spiritual", "Adventure", "Mountains"],
+    mainImage: image("1501785888041-af3ef285b470"),
+    gallery: [
+      image("1464822759023-fed622ff2c3b"),
+      image("1511497584788-876760111969"),
+      image("1500530855697-b586d89ba3ee"),
+    ],
+    overview:
+      "Rishikesh lies on the Ganges at the edge of the Himalayas and is known for yoga traditions, riverside ashrams and access to outdoor activities.",
+    about:
+      "The town has both quiet spiritual spaces and busy activity hubs. Follow local river-safety notices, choose licensed adventure operators and dress respectfully at religious sites.",
+    topAttractions: ["Triveni Ghat", "Ram Jhula", "Neelkanth Mahadev Temple", "Beatles Ashram"],
+    thingsToDo: ["Attend a yoga class", "Walk between the suspension bridges", "Choose a licensed river activity in season"],
+    bestTimeToVisit: "September to November and February to April for comfortable weather.",
+    recommendedDuration: "2–3 days",
+    travelInformation: {
+      nearestAirport: "Jolly Grant Airport near Dehradun.",
+      nearestRailwayStation: "Yog Nagari Rishikesh railway station.",
+      localTransport: "Auto-rickshaws, shared taxis and local buses serve town and nearby areas.",
+    },
+    coordinates: { lat: 30.0869, lon: 78.2676 },
+    trending: true,
+    weekendGetaway: true,
+  },
+  {
+    id: "bandipur",
+    slug: "bandipur",
+    name: "Bandipur",
+    state: "Karnataka",
+    description: "A protected forest landscape on the Nilgiri Biosphere Reserve's wildlife corridor.",
+    categories: ["Wildlife", "Adventure"],
+    mainImage: image("1511497584788-876760111969"),
+    gallery: [
+      image("1448375240586-882707db888b"),
+      image("1500530855697-b586d89ba3ee"),
+      image("1464822759023-fed622ff2c3b"),
+    ],
+    overview:
+      "Bandipur National Park is a protected area in Karnataka and part of the Nilgiri Biosphere Reserve, known for its forest and wildlife habitats.",
+    about:
+      "Wildlife sightings are never guaranteed. Visitors must follow park rules, use authorized safari services and avoid disturbing animals or leaving designated areas.",
+    topAttractions: ["Bandipur National Park", "Gopalaswamy Betta", "Nilgiri Biosphere Reserve"],
+    thingsToDo: ["Join an authorized park safari", "Learn about local conservation", "Enjoy the forest landscape from permitted areas"],
+    bestTimeToVisit: "October to May; park access and safari schedules vary by season and forest conditions.",
+    recommendedDuration: "1–2 days",
+    travelInformation: {
+      nearestAirport: "Mysuru Airport, followed by road travel.",
+      nearestRailwayStation: "Mysuru Junction.",
+      localTransport: "Pre-arranged road transport is recommended; safaris operate through authorized park services.",
+    },
+    coordinates: { lat: 11.6662, lon: 76.629 },
+    trending: false,
+    weekendGetaway: true,
+  },
+];
+
+export function getDestinationBySlug(slug: string): Destination | undefined {
+  return destinations.find((destination) => destination.slug === slug);
+}
+
+export function getDestinationsByCategory(
+  category: DestinationCategory | null,
+): Destination[] {
+  if (!category) return destinations;
+  return destinations.filter((destination) =>
+    destination.categories.includes(category),
+  );
+}

@@ -45,6 +45,33 @@ export default function ExplorePage() {
   const styleUrl = useMemo(() => getGeoapifyMapStyle(publicApiKey), [publicApiKey]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const name = params.get("destination");
+    const latitude = Number(params.get("lat"));
+    const longitude = Number(params.get("lon"));
+    if (
+      !name ||
+      !params.has("lat") ||
+      !params.has("lon") ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      setQuery(name);
+      setSelectedLocation({ name, lat: latitude, lon: longitude });
+      setCenter([longitude, latitude]);
+      setZoom(12);
+    });
+  }, []);
+
+  useEffect(() => {
     const trimmed = query.trim();
     searchAbortRef.current?.abort();
     if (trimmed.length < 2) {

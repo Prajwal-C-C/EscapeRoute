@@ -1,10 +1,5 @@
-import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
+import { DiscoverPage as DiscoverContent } from "@/components/discover/DiscoverPage";
 
 export default function DiscoverPage() {
-  return (
-    <PlaceholderPage
-      title="Discover"
-      description="This route can become the discovery surface for places, neighborhoods, and trip ideas."
-    />
-  );
+  return <DiscoverContent />;
 }
